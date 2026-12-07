@@ -20,7 +20,7 @@ TIER_MINUTES = {1: 60, 2: 240, 3: 360, 4: 1440}
 # A feed whose newest item is older than this many hours is "stale", by tier.
 # Tier 4 feeds are weekly or slower by design.
 FETCH_WORKERS = int(os.environ.get("FETCH_WORKERS", "16"))
-STALE_HOURS = {1: 12, 2: 36, 3: 72, 4: 240}
+STALE_HOURS = {1: 12, 2: 36, 3: 96, 4: 240}
 # How many fetch problems in a row before a feed counts as broken or blocked.
 BROKEN_AFTER = 3
 

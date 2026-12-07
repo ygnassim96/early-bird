@@ -134,7 +134,9 @@ _NON_ALNUM = re.compile(r"[^0-9a-z\u0080-\uffff]+")
 
 def dup_key(a: dict) -> str:
     """Same outlet + same headline = same story, whichever feed it arrived through."""
-    outlet = _NON_ALNUM.sub("", a["outlet"].lower().replace("(via google news)", ""))
+    name = a["outlet"].lower().replace("(via google news)", "").strip()
+    name = re.sub(r"^the\s+|\s+news$", "", name)       # "The Guardian" == "Guardian", "AP News" == "AP"
+    outlet = _NON_ALNUM.sub("", name)
     return outlet + "|" + _NON_ALNUM.sub("", a["title"].lower())
 
 

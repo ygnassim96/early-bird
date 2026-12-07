@@ -365,7 +365,8 @@ def test_every_google_news_search_is_publisher_restricted():
 
 # Domains whose names are not obviously the outlet's name.
 DOMAIN_OWNER = {"cfr.org": "councilonforeignrelations", "apnews.com": "ap", "dostor.org": "aldestour",
-                "english.ahram.org.eg": "ahram", "sis.gov.eg": "stateinformation"}
+                "english.ahram.org.eg": "ahram", "sis.gov.eg": "stateinformation", "jpost.com": "jerusalempost",
+                "understandingwar.org": "instituteforthestudyofwar"}
 
 
 def test_google_news_outlet_matches_its_domain():
@@ -396,3 +397,38 @@ def test_feed_urls_are_unique_and_wellformed():
     urls = [f["url"] for f in FEEDS]
     assert len(urls) == len(set(urls))
     assert all(u.startswith(("http://", "https://")) for u in urls)
+
+
+def test_google_news_windows_survive_a_missed_day():
+    # With retries backed off to once a day, a 1-day window would lose articles for good.
+    short = [f["outlet"] for f in GNEWS if re.search(r"when(?::|%3A)(1d|\d+h)\b", f["url"])]
+    assert short == []
+
+
+def test_arabic_publishers_use_an_arabic_edition():
+    for f in FEEDS:
+        if f["outlet"].startswith("Al-Destour"):
+            assert "hl=ar" in f["url"] and "ceid=EG:ar" in f["url"]
+
+
+def test_no_search_targets_hub_index_pages():
+    # '/hub/' pages are indexes, not article URLs, so a site: search on them returns nothing
+    assert [f["feed"] for f in GNEWS if "%2Fhub%2F" in f["url"] or "/hub/" in f["url"]] == []
+
+
+def test_dup_key_ignores_the_and_news():
+    mk = lambda o: {"outlet": o, "title": "Same!"}
+    assert collect.dup_key(mk("The Guardian")) == collect.dup_key(mk("Guardian (via Google News)"))
+    assert collect.dup_key(mk("AP News")) == collect.dup_key(mk("AP"))
+    assert collect.dup_key(mk("BBC")) != collect.dup_key(mk("CNN"))
+
+
+def test_legacy_state_without_newest_item_is_judged_from_daily_counts():
+    f = dict(FEED, tier=2)
+    legacy = {"last_checked": iso(NOW), "consecutive_failures": 0, "last_ok": iso(NOW), "items_in_feed": 3,
+              "new_per_day": {"2026-12-07": 4}}
+    assert fh.classify(f, legacy, NOW)[0] == fh.WORKING
+    old = dict(legacy, new_per_day={"2026-11-20": 9})
+    assert fh.classify(f, old, NOW)[0] == fh.STALE
+    empty = dict(legacy, new_per_day={})
+    assert fh.classify(f, empty, NOW)[0] == fh.STALE

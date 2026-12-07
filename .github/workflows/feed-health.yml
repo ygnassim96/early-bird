@@ -1,0 +1,43 @@
+name: feed-health
+# Fetches every configured feed from a GitHub runner and reports what really works.
+# Read-only: it never writes to the data branch or to articles.jsonl.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["sources/**"]
+    paths: [".github/workflows/feed-health.yml", "collector/**", "feeds.csv", "tests/**"]
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt pytest
+      - name: Unit tests
+        run: python -m pytest tests -q 2>&1 | tee test-results.txt
+      - name: Load failure history from the data branch
+        run: bash scripts/load_data.sh
+      - name: Probe every feed
+        run: python -m collector.feedhealth --live --state data/feed_state.json --out health-report
+      - name: Summary
+        if: always()
+        run: |
+          { echo '```'; tail -n 5 test-results.txt; echo '```'; cat health-report/feed_health.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: feed-health
+          path: |
+            health-report/
+            test-results.txt

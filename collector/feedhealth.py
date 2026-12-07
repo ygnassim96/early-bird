@@ -66,20 +66,28 @@ def classify(feed, st, now):
     # last fetch succeeded: judge the content
     n = st.get("items_in_feed") or 0
     newest = parse_iso(st.get("newest_item"))
+    estimated = ""
+    if "newest_item" not in st:
+        # Record written before newest-article tracking existed: estimate from the daily new-article counts.
+        days = [d for d, c in (st.get("new_per_day") or {}).items() if c > 0]
+        if days:
+            last = dt.datetime.strptime(max(days), "%Y-%m-%d").replace(tzinfo=dt.timezone.utc) + dt.timedelta(days=1)
+            newest = min(last, now)
+        estimated = " (estimated from stored daily counts)"
     off = st.get("off_publisher", 0)
     if n and st.get("off_publisher") and off / max(n, 1) > OFF_PUBLISHER_SHARE:
         return PARTIAL, f"{off} of {n} items came from other publishers (dropped)"
     if newest is None:
         if n and st.get("undated", 0) >= n:
             return PARTIAL, "articles carry no dates, recency cannot be verified"
-        return STALE, "no dated articles seen"
+        return STALE, "no dated articles seen" + estimated
     age_h = (now - newest).total_seconds() / 3600
     limit = config.STALE_HOURS.get(feed["tier"], 36)
     if age_h > limit:
-        return STALE, f"newest article is {age_h:.0f}h old (limit {limit}h for tier {feed['tier']})"
+        return STALE, f"newest article is {age_h:.0f}h old (limit {limit}h for tier {feed['tier']})" + estimated
     if st.get("malformed"):
         return WORKING, "XML is malformed but parses"
-    return WORKING, ""
+    return WORKING, ("recency estimated from stored daily counts" if estimated else "")
 
 
 def feed_record(feed, st, now):
