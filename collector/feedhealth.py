@@ -267,6 +267,10 @@ def main(argv=None):
     s = rep["summary"]
     print(f"{s['feeds_configured']} feeds / {s['outlets_configured']} publishers: "
           + ", ".join(f"{k} {v}" for k, v in s["feed_status_counts"].items() if v))
+    for r in rep["feeds"]:
+        if r["status"] != WORKING:
+            print(f"  [{r['status']}] {r['outlet']} / {r['feed']}: {r['reason'] or r['last_error'] or ''} "
+                  f"(http {r['http_status']}, items {r['items_in_feed']}, newest {r['newest_item']}) {r['url']}")
     print(f"wrote {out/'feed_health.json'} and {out/'feed_health.md'}")
     return 0
 
