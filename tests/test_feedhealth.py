@@ -1,0 +1,398 @@
+import datetime as dt
+import json
+import re
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+import requests
+
+from collector import collect, config, feedhealth as fh, fetching
+from collector.util import iso, load_jsonl
+
+NOW = dt.datetime(2026, 12, 7, 12, 0, tzinfo=dt.timezone.utc)
+FEED = {"id": "f1", "outlet": "Example", "feed": "Main", "category": "2 Global general",
+        "url": "https://example.com/rss", "tier": 2, "notes": ""}
+
+
+def rss(*items):
+    body = "".join(
+        f"<item><title>{t}</title><link>{l}</link><pubDate>{d}</pubDate>{extra}</item>" for t, l, d, extra in items)
+    return f'<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>{body}</channel></rss>'.encode()
+
+
+def gn(domain, title, link, date, source_href=None, source="Pub"):
+    href = f' url="{source_href}"' if source_href else ""
+    return (f"{title} - {source}", link, date, f"<source{href}>{source}</source>")
+
+
+class Resp:
+    def __init__(self, status=200, content=b"", headers=None):
+        self.status_code, self.content, self.headers = status, content, headers or {}
+
+
+class Scripted:
+    """requests.get stand-in that plays back a list of responses or exceptions."""
+    def __init__(self, *steps):
+        self.steps, self.calls = list(steps), []
+
+    def __call__(self, url, headers=None, timeout=None):
+        self.calls.append(dict(headers or {}))
+        step = self.steps.pop(0) if len(self.steps) > 1 else self.steps[0]
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+
+NOSLEEP = dict(sleep=lambda s: None)
+
+
+class FastLimiter(fetching.HostLimiter):
+    def __init__(self):
+        super().__init__(gaps={}, default=0)
+
+
+# ------------------------------------------------------------------ fetching
+
+def test_403_is_not_retried_and_is_named_blocked():
+    get = Scripted(Resp(403))
+    r = fetching.fetch_feed(FEED, limiter=FastLimiter(), get=get, **NOSLEEP)
+    assert (r["kind"], r["status"], r["attempts"]) == ("blocked", 403, 1)
+    assert len(get.calls) == 1
+
+
+def test_404_is_gone_and_not_retried():
+    r = fetching.fetch_feed(FEED, limiter=FastLimiter(), get=Scripted(Resp(404)), **NOSLEEP)
+    assert (r["kind"], r["attempts"]) == ("gone", 1)
+
+
+def test_429_honours_retry_after_then_succeeds():
+    sleeps = []
+    get = Scripted(Resp(429, headers={"Retry-After": "7"}), Resp(200, b"<rss/>"))
+    r = fetching.fetch_feed(FEED, limiter=FastLimiter(), get=get, sleep=sleeps.append)
+    assert r["kind"] == "ok" and r["attempts"] == 2
+    assert 7 <= sleeps[0] < 8
+
+
+def test_429_that_never_clears_gives_up_as_rate_limited():
+    get = Scripted(Resp(429))
+    r = fetching.fetch_feed(FEED, limiter=FastLimiter(), get=get, **NOSLEEP)
+    assert (r["kind"], r["attempts"]) == ("rate_limited", fetching.MAX_ATTEMPTS)
+
+
+def test_5xx_retries_with_growing_backoff():
+    sleeps = []
+    r = fetching.fetch_feed(FEED, limiter=FastLimiter(), get=Scripted(Resp(503)), sleep=sleeps.append)
+    assert r["kind"] == "server_error" and r["attempts"] == fetching.MAX_ATTEMPTS
+    assert sleeps[1] > sleeps[0]
+
+
+def test_406_retries_once_with_plain_accept_header():
+    get = Scripted(Resp(406), Resp(200, b"<rss/>"))
+    r = fetching.fetch_feed(FEED, limiter=FastLimiter(), get=get, **NOSLEEP)
+    assert r["kind"] == "ok"
+    assert get.calls[0]["Accept"] != "*/*" and get.calls[1]["Accept"] == "*/*"
+
+
+def test_timeout_and_network_errors_are_reported_not_raised():
+    r = fetching.fetch_feed(FEED, limiter=FastLimiter(), get=Scripted(requests.Timeout()), **NOSLEEP)
+    assert r["kind"] == "timeout" and r["attempts"] == fetching.MAX_ATTEMPTS
+    r = fetching.fetch_feed(FEED, limiter=FastLimiter(), get=Scripted(requests.ConnectionError()), **NOSLEEP)
+    assert r["kind"] == "network"
+
+
+def test_unexpected_exception_never_escapes():
+    r = fetching.fetch_feed(FEED, limiter=FastLimiter(), get=Scripted(RuntimeError("boom")), **NOSLEEP)
+    assert r["kind"] == "internal" and "boom" in r["error"]
+
+
+def test_host_limiter_spaces_requests_and_cools_down():
+    clock = {"t": 100.0}
+    slept = []
+    def sleep(s):
+        slept.append(s); clock["t"] += s
+    lim = fetching.HostLimiter(gaps={"a.com": 2.0}, default=0, clock=lambda: clock["t"], sleep=sleep)
+    lim.wait("a.com"); lim.wait("a.com"); lim.wait("a.com")
+    assert slept == [pytest.approx(2.0), pytest.approx(2.0)]
+    lim.wait("other.com")
+    assert len(slept) == 2                      # other hosts are not slowed
+    lim.cooldown("a.com", 10)
+    lim.wait("a.com")
+    assert slept[-1] >= 9
+
+
+def test_google_news_has_a_slower_lane():
+    assert fetching.HOST_GAP["news.google.com"] > fetching.DEFAULT_GAP
+
+
+# ------------------------------------------------------------------ parsing
+
+def test_expected_domain_from_site_search():
+    f = dict(FEED, url="https://news.google.com/rss/search?q=site%3Atheguardian.com%2Fworld+when%3A1d&hl=en-US&gl=US&ceid=US:en")
+    assert collect.expected_domain(f) == "theguardian.com"
+    f = dict(FEED, url="https://news.google.com/rss/search?q=site:www.reuters.com+when:1d")
+    assert collect.expected_domain(f) == "reuters.com"
+    assert collect.expected_domain(FEED) is None
+    assert collect.expected_domain(dict(FEED, url="https://news.google.com/rss/headlines/section/topic/WORLD")) is None
+
+
+def test_publisher_restricted_search_drops_other_publishers():
+    f = dict(FEED, outlet="CNN", url="https://news.google.com/rss/search?q=site%3Acnn.com+when%3A1d")
+    xml = rss(
+        gn("cnn.com", "Real CNN story", "https://news.google.com/rss/articles/A1", "Mon, 07 Dec 2026 10:00:00 GMT",
+           "https://www.cnn.com", "CNN"),
+        gn("cnn.com", "Syndicated copy", "https://news.google.com/rss/articles/A2", "Mon, 07 Dec 2026 10:00:00 GMT",
+           "https://news.yahoo.com", "Yahoo News"),
+        gn("cnn.com", "No source url", "https://news.google.com/rss/articles/A3", "Mon, 07 Dec 2026 10:00:00 GMT",
+           None, "CNN"))
+    info = collect.parse_feed_full(xml, f, NOW)
+    assert [a["title"] for a in info["articles"]] == ["Real CNN story", "No source url"]
+    assert info["off_publisher"] == 1 and info["unverified_publisher"] == 1
+    assert {a["outlet"] for a in info["articles"]} == {"CNN"}      # attributed to publisher, not Google News
+
+
+def test_newest_date_comes_from_all_entries_even_old_ones():
+    xml = rss(("Old", "https://example.com/o", "Mon, 30 Nov 2026 10:00:00 GMT", ""))
+    info = collect.parse_feed_full(xml, FEED, NOW)
+    assert info["articles"] == [] and info["error"] is None          # valid feed, nothing recent
+    assert info["newest"] == dt.datetime(2026, 11, 30, 10, tzinfo=dt.timezone.utc)
+
+
+def test_html_page_is_not_a_feed():
+    info = collect.parse_feed_full(b"<html><body>Please enable JS</body></html>", FEED, NOW)
+    assert info["error"] in ("unparseable", "no items") and info["articles"] == []
+
+
+def test_future_dates_are_clamped():
+    xml = rss(("Future", "https://example.com/f", "Mon, 07 Dec 2027 10:00:00 GMT", ""))
+    assert collect.parse_feed_full(xml, FEED, NOW)["articles"][0]["published"] == iso(NOW)
+
+
+# ------------------------------------------------------------------ run(): isolation, dedup, health fields
+
+def _setup(tmp_path, monkeypatch, rows):
+    monkeypatch.setattr(config, "DATA", tmp_path)
+    csv = tmp_path / "feeds.csv"
+    csv.write_text("category,outlet,feed,url,poll_tier,volume,confidence,notes\n" + "\n".join(rows) + "\n")
+    monkeypatch.setattr(config, "FEEDS_CSV", csv)
+
+
+def test_one_broken_feed_does_not_stop_the_run(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, [
+        "2 Global general,Good,Main,https://good.example/rss,2,med,likely,",
+        "2 Global general,Bad,Main,https://bad.example/rss,2,med,likely,",
+        "2 Global general,Boom,Main,https://boom.example/rss,2,med,likely,"])
+    xml = rss(("Fine story", "https://good.example/a", "Mon, 07 Dec 2026 10:00:00 GMT", ""))
+    def fetcher(feed):
+        if "boom" in feed["url"]:
+            raise RuntimeError("fetcher exploded")
+        if "bad" in feed["url"]:
+            feed["_fetch"] = {"status": 403, "kind": "blocked", "attempts": 1, "content_type": None, "elapsed": 0.1}
+            return feed, None, "HTTP 403"
+        return feed, xml, None
+    assert collect.run(now=NOW, fetcher=fetcher) == 1
+    state = json.loads((tmp_path / "feed_state.json").read_text())
+    by = {f["outlet"]: state[f["id"]] for f in collect.load_feeds()}
+    assert by["Good"]["consecutive_failures"] == 0 and by["Good"]["newest_item"] == "2026-12-07T10:00:00Z"
+    assert by["Bad"]["last_error"] == "HTTP 403" and by["Bad"]["last_kind"] == "blocked" and by["Bad"]["last_status"] == 403
+    assert by["Bad"]["last_failure"] == iso(NOW)
+    assert by["Boom"]["last_error"].startswith("internal")
+    assert (tmp_path / "feed_health.json").exists() and (tmp_path / "feed_health.md").exists()
+
+
+def test_failed_feed_is_never_disabled_and_recovers(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, ["2 Global general,Flaky,Main,https://flaky.example/rss,2,med,likely,"])
+    xml = rss(("Back again", "https://flaky.example/a", "Sun, 20 Dec 2026 09:00:00 GMT", ""))
+    t = NOW
+    for _ in range(6):                                   # fail repeatedly
+        collect.run(force=True, now=t, fetcher=lambda f: (f, None, "HTTP 403"))
+        t += dt.timedelta(days=2)
+    feed = collect.load_feeds()[0]
+    st = json.loads((tmp_path / "feed_state.json").read_text())[feed["id"]]
+    assert st["consecutive_failures"] == 6
+    assert collect.is_due(feed, st, t + dt.timedelta(days=1))        # still retried, at most daily
+    assert collect.run(now=t + dt.timedelta(days=1), fetcher=lambda f: (f, xml, None)) == 1
+    st = json.loads((tmp_path / "feed_state.json").read_text())[feed["id"]]
+    assert st["consecutive_failures"] == 0 and st["last_error"] is None
+
+
+def test_duplicates_across_feeds_are_collapsed_and_direct_link_wins(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, [
+        "1 Wires,BBC (via Google News),site,https://news.google.com/rss/search?q=site%3Abbc.com,1,high,likely,",
+        "2 Global general,BBC,World,https://feeds.example/bbc,1,high,likely,"])
+    gxml = rss(gn("bbc.com", "Storm hits coast", "https://news.google.com/rss/articles/Z1",
+                  "Mon, 07 Dec 2026 09:00:00 GMT", "https://www.bbc.com", "BBC"))
+    dxml = rss(("Storm hits coast", "https://www.bbc.com/news/1", "Mon, 07 Dec 2026 09:00:00 GMT", ""))
+    fetcher = lambda f: (f, gxml if "google" in f["url"] else dxml, None)
+    assert collect.run(now=NOW, fetcher=fetcher) == 1
+    kept = load_jsonl(tmp_path / "articles.jsonl")
+    assert len(kept) == 1 and kept[0]["url"] == "https://www.bbc.com/news/1"      # direct link kept
+    # reverse order, direct first: the Google News duplicate is skipped
+    (tmp_path / "articles.jsonl").unlink(); (tmp_path / "feed_state.json").unlink()
+    _setup(tmp_path, monkeypatch, [
+        "2 Global general,BBC,World,https://feeds.example/bbc,1,high,likely,",
+        "1 Wires,BBC (via Google News),site,https://news.google.com/rss/search?q=site%3Abbc.com,1,high,likely,"])
+    assert collect.run(now=NOW, fetcher=fetcher) == 1
+    assert len(load_jsonl(tmp_path / "articles.jsonl")) == 1
+
+
+def test_different_outlets_with_same_headline_are_both_kept(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, [
+        "2 Global general,A,Main,https://a.example/rss,1,high,likely,",
+        "2 Global general,B,Main,https://b.example/rss,1,high,likely,"])
+    mk = lambda host: rss(("Same headline", f"https://{host}/x", "Mon, 07 Dec 2026 09:00:00 GMT", ""))
+    assert collect.run(now=NOW, fetcher=lambda f: (f, mk(f["url"].split("/")[2]), None)) == 2
+
+
+# ------------------------------------------------------------------ classification
+
+def _st(**kw):
+    base = {"last_checked": iso(NOW), "consecutive_failures": 0, "last_ok": iso(NOW), "items_in_feed": 10,
+            "newest_item": iso(NOW - dt.timedelta(hours=2)), "undated": 0, "off_publisher": 0}
+    base.update(kw)
+    return base
+
+
+def test_classify_working_stale_partial_blocked_broken():
+    f = dict(FEED, tier=1)
+    assert fh.classify(f, _st(), NOW)[0] == fh.WORKING
+    assert fh.classify(f, _st(newest_item=iso(NOW - dt.timedelta(hours=40))), NOW)[0] == fh.STALE
+    assert fh.classify(dict(f, tier=4), _st(newest_item=iso(NOW - dt.timedelta(hours=40))), NOW)[0] == fh.WORKING
+    assert fh.classify(f, _st(items_in_feed=10, off_publisher=6), NOW)[0] == fh.PARTIAL
+    assert fh.classify(f, _st(items_in_feed=5, undated=5, newest_item=None), NOW)[0] == fh.PARTIAL
+    assert fh.classify(f, _st(consecutive_failures=1, last_error="timeout", last_kind="timeout"), NOW)[0] == fh.PARTIAL
+    failed = dict(consecutive_failures=9, last_error="HTTP 403", last_ok=None)
+    assert fh.classify(f, _st(**failed), NOW)[0] == fh.BLOCKED
+    assert fh.classify(f, _st(consecutive_failures=9, last_error="HTTP 404", last_ok=None), NOW)[0] == fh.BROKEN
+    assert fh.classify(f, _st(consecutive_failures=9, last_error="no items", last_ok=None), NOW)[0] == fh.BROKEN
+    assert fh.classify(f, {}, NOW)[0] == fh.NOT_CHECKED
+
+
+def test_http_200_alone_is_not_working():
+    # fetched fine (kind ok) but the feed holds only week-old articles
+    st = _st(newest_item=iso(NOW - dt.timedelta(days=7)), last_kind="ok", last_status=200)
+    assert fh.classify(dict(FEED, tier=1), st, NOW)[0] == fh.STALE
+
+
+def test_rate_limited_recently_ok_is_partial_otherwise_blocked():
+    f = dict(FEED, tier=1)
+    st = _st(consecutive_failures=5, last_error="HTTP 429", last_kind="rate_limited")
+    assert fh.classify(f, st, NOW)[0] == fh.PARTIAL
+    st = _st(consecutive_failures=5, last_error="HTTP 429", last_kind="rate_limited", last_ok=iso(NOW - dt.timedelta(days=30)))
+    assert fh.classify(f, st, NOW)[0] == fh.BLOCKED
+
+
+def test_outlet_rollup_uses_best_feed_and_flags_dead_publishers():
+    feeds = [dict(FEED, id="1", outlet="Alpha", feed="x"), dict(FEED, id="2", outlet="Alpha (via Google News)", feed="y"),
+             dict(FEED, id="3", outlet="Beta", feed="x"), dict(FEED, id="4", outlet="Gamma", feed="x"),
+             dict(FEED, id="5", outlet="Delta", feed="x")]
+    state = {"1": _st(consecutive_failures=9, last_error="HTTP 403", last_ok=None),
+             "2": _st(items_recent=4),
+             "3": _st(consecutive_failures=9, last_error="HTTP 404", last_ok=None),
+             "4": _st(consecutive_failures=9, last_error="HTTP 403", last_ok=None)}
+    rep = fh.build_report(feeds, state, NOW)
+    by = {o["outlet"]: o["status"] for o in rep["outlets"]}
+    assert by == {"Alpha": fh.WORKING, "Beta": fh.NO_RSS, "Gamma": fh.BLOCKED, "Delta": fh.NOT_CHECKED}
+    s = rep["summary"]
+    assert s["feeds_configured"] == 5 and s["outlets_configured"] == 4
+    assert s["feeds_blocked"] == 2 and s["feeds_broken"] == 1 and s["feeds_working"] == 1
+    assert s["feeds_returning_recent_articles"] == 1
+    assert {f["outlet"] for f in rep["failures"]} == {"Alpha", "Beta", "Gamma"}
+    md = fh.render_markdown(rep)
+    assert "Feeds configured | 5" in md and "Beta" in md
+
+
+# ------------------------------------------------------------------ live probe
+
+def test_probe_flags_html_served_with_status_200():
+    get = Scripted(Resp(200, b"<!DOCTYPE html><html>Access denied</html>", {"content-type": "text/html"}))
+    st = fh.probe(FEED, NOW, limiter=FastLimiter(), get=get, **NOSLEEP)
+    assert st["last_error"].startswith("HTTP 200 but") and st["last_kind"] == "not_a_feed"
+    assert fh.classify(FEED, st, NOW)[0] == fh.BROKEN
+
+
+def test_probe_good_feed_records_checks():
+    xml = rss(("Fresh", "https://example.com/a", "Mon, 07 Dec 2026 10:00:00 GMT", ""))
+    get = Scripted(Resp(200, xml, {"content-type": "application/rss+xml"}))
+    st = fh.probe(dict(FEED, tier=1), NOW, limiter=FastLimiter(), get=get, **NOSLEEP)
+    assert (st["last_status"], st["format"], st["items_in_feed"], st["items_recent"]) == (200, "rss20", 1, 1)
+    assert st["newest_item"] == "2026-12-07T10:00:00Z"
+    assert fh.classify(dict(FEED, tier=1), st, NOW)[0] == fh.WORKING
+
+
+def test_live_check_reports_cross_feed_duplicates():
+    a = dict(FEED, id="a", outlet="BBC", feed="World", url="https://a.example/rss")
+    b = dict(FEED, id="b", outlet="BBC", feed="Top", url="https://b.example/rss")
+    c = dict(FEED, id="c", outlet="Other", feed="All", url="https://c.example/rss")
+    same = rss(("Shared story", "https://x.example/1", "Mon, 07 Dec 2026 10:00:00 GMT", ""))
+    other = rss(("Unrelated", "https://c.example/9", "Mon, 07 Dec 2026 10:00:00 GMT", ""))
+    get = lambda url, headers=None, timeout=None: Resp(200, other if "c.example" in url else same)
+    out = fh.live_check([a, b, c], NOW, limiter=FastLimiter(), get=get, **NOSLEEP)
+    assert out["a"]["duplicate_pct"] == 100 and out["a"]["duplicate_of"] == "BBC / Top"
+    assert out["c"]["duplicate_pct"] == 0
+    assert "_articles" not in out["a"]
+
+
+def test_live_check_keeps_failure_history():
+    get = lambda url, headers=None, timeout=None: Resp(403)
+    prior = {"f1": {"consecutive_failures": 20, "last_ok": "2026-11-01T00:00:00Z"}}
+    out = fh.live_check([FEED], NOW, state=prior, limiter=FastLimiter(), get=get, **NOSLEEP)
+    assert out["f1"]["consecutive_failures"] == 21 and out["f1"]["last_ok"] == "2026-11-01T00:00:00Z"
+
+
+def test_cli_writes_reports_from_state(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, ["2 Global general,Good,Main,https://good.example/rss,2,med,likely,"])
+    assert fh.main(["--out", str(tmp_path)]) == 0
+    rep = json.loads((tmp_path / "feed_health.json").read_text())
+    assert rep["summary"]["feeds_not_checked"] == 1
+
+
+# ------------------------------------------------------------------ feeds.csv rules
+
+FEEDS = collect.load_feeds(config.ROOT / "feeds.csv")
+GNEWS = [f for f in FEEDS if "news.google.com/rss/search" in f["url"]]
+
+
+# Deliberate topic feeds (not a publisher stand-in). Every item is still attributed to its
+# own publisher through Google News's <source>. Anything else must be a site: search.
+TOPIC_FEEDS = {"Egypt (via Google News)"}
+
+
+def test_every_google_news_search_is_publisher_restricted():
+    unrestricted = [f["outlet"] + " / " + f["feed"] for f in GNEWS
+                    if not collect.expected_domain(f) and f["outlet"] not in TOPIC_FEEDS]
+    assert unrestricted == []
+
+
+# Domains whose names are not obviously the outlet's name.
+DOMAIN_OWNER = {"cfr.org": "councilonforeignrelations", "apnews.com": "ap", "dostor.org": "aldestour",
+                "english.ahram.org.eg": "ahram", "sis.gov.eg": "stateinformation"}
+
+
+def test_google_news_outlet_matches_its_domain():
+    # a feed named for one publisher must not search another publisher's domain
+    bad = []
+    for f in GNEWS:
+        dom = collect.expected_domain(f)
+        if dom is None:
+            continue
+        label = re.sub(r"[^a-z0-9]", "", f["outlet"].lower().replace("(via google news)", ""))
+        root = DOMAIN_OWNER.get(dom, dom.split(".")[0].replace("-", ""))
+        if root not in label and label not in root and root[:4] not in label:
+            bad.append((f["outlet"], dom))
+    assert bad == [], bad
+
+
+def test_fact_check_feeds_are_distinct_from_news_feeds():
+    fc = [f for f in GNEWS if "fact" in f["feed"].lower() or "fact" in f["outlet"].lower()]
+    assert fc, "fact-check feeds should be configured"
+    for f in fc:
+        q = parse_qs(urlsplit(f["url"]).query)["q"][0].lower()
+        assert "fact" in q
+    news_urls = {f["url"] for f in GNEWS} - {f["url"] for f in fc}
+    assert not (news_urls & {f["url"] for f in fc})
+
+
+def test_feed_urls_are_unique_and_wellformed():
+    urls = [f["url"] for f in FEEDS]
+    assert len(urls) == len(set(urls))
+    assert all(u.startswith(("http://", "https://")) for u in urls)
