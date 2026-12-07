@@ -1,0 +1,691 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><script>(function(){try{var d=document.documentElement,t=localStorage.getItem("eb-theme");if(t==="light"||t==="dark")d.setAttribute("data-theme",t);if(localStorage.getItem("eb-lang")==="ar"){d.setAttribute("lang","ar");d.setAttribute("dir","rtl");}}catch(e){}})();</script><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark}:root:not([data-theme=light]) body{background:#141311;color:#e9e6df}}:root[data-theme=dark]{color-scheme:dark}:root[data-theme=dark] body{background:#141311;color:#e9e6df}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Early Bird - Daily Intelligence Briefing</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alyamama:wght@400;600;900&family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400..700&family=Noto+Sans+Arabic:wght@500;600&family=Young+Serif&family=Gentium+Book+Plus:ital,wght@1,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&family=Libre+Franklin:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400,0,0&display=block">
+<style>
+/* Layout: one centred newspaper column — double-ruled masthead, bottom line, sectioned stories, radar, footer. Light by default, dark on request or system preference. */
+:root {
+  color-scheme: light;
+  --paper: #ffffff;
+  --ink: #121212;
+  --ink-hover: #000000;
+  --grey: #5f5f5f;
+  --rule: #d9d9d9;
+  --f-head: "Young Serif", Georgia, "Times New Roman", serif;
+  --f-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --f-story: "Gentium Book Plus", Georgia, "Times New Roman", serif;
+  --f-sans: "Libre Franklin", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #141311; --ink: #e9e6df; --ink-hover: #ffffff; --grey: #9b968b; --rule: #38352f;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #141311; --ink: #e9e6df; --ink-hover: #ffffff; --grey: #9b968b; --rule: #38352f;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--paper); color: var(--ink); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 31; background: var(--paper); }
+.material-symbols-outlined { font-family: "Material Symbols Outlined"; font-weight: normal; font-style: normal; font-size: 20px; line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap; word-wrap: normal; direction: ltr; -webkit-font-smoothing: antialiased; -webkit-text-stroke: 0; display: inline-block; vertical-align: middle; overflow: hidden; width: 1em; }
+body {
+  font-family: var(--f-body); font-size: 17px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 72px;
+  -webkit-text-stroke: 0;
+}
+h1, h2, h3, h4 { -webkit-text-stroke: 0; }
+@media (max-width: 560px) { body { font-size: 16px; padding-block: 0 56px; } }
+.page { max-width: 720px; margin: 0 auto; padding-top: 28px; }
+@media (max-width: 560px) { .page { padding-top: 20px; } }
+
+a { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:hover { color: var(--ink-hover); text-decoration-thickness: 2px; }
+a:focus-visible, button:focus-visible { outline: 1px solid var(--ink); outline-offset: 3px; }
+
+.note-sm { font-size: 14px; font-style: italic; color: var(--grey); line-height: 1.5; }
+
+/* Masthead */
+.mast { text-align: center; }
+.mast .status { margin: 0 0 24px; }
+/* Top bar: full-bleed wordmark between a thick rule and a hairline */
+.topbar { border-bottom: 1px solid var(--rule); margin-left: calc(-1 * max(16px, env(safe-area-inset-left, 0px))); margin-right: calc(-1 * max(16px, env(safe-area-inset-right, 0px))); padding: 0; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; background: var(--paper); }
+.icon-btn { background: none; border: 0; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; padding: 0; }
+.icon-btn:hover { background: var(--rule); }
+/* reading progress */.progress{height:4px;background:var(--rule);overflow:hidden}.progress i{display:block;height:100%;width:100%;background:var(--ink);transform:scaleX(var(--p,0));transform-origin:left;will-change:transform}:root[dir=rtl] .progress i{transform-origin:right}
+.topbar h1 { display: flex; align-items: center; justify-content: center; gap: 10px; direction: ltr; color: var(--ink); margin: 0; line-height: 0; }
+.topbar h1 svg { height: 36px; width: auto; display: block; }
+/* The wordmark never changes with the language: same order (bird, then name) and same typeface in English and Arabic */
+.topbar h1 .wordmark { font-family: "Young Serif", Georgia, "Times New Roman", serif; font-weight: 400; font-size: 32px; line-height: 1; letter-spacing: -0.01em; white-space: nowrap; }
+@media (max-width: 560px) { .topbar h1 { gap: 8px; } .topbar h1 svg { height: 28px; } .topbar h1 .wordmark { font-size: 24px; } }
+.dateline { display: flex; align-items: baseline; justify-content: center; gap: 14px; flex-wrap: wrap; }
+
+.nav { font-family: var(--f-body); font-size: 14px; font-style: italic; color: var(--ink); background: none; border: 0; padding: 2px 4px; cursor: pointer; }
+.nav:hover:not(:disabled) { text-decoration: underline; }
+.nav:disabled { color: var(--rule); cursor: default; }
+.status { margin-top: 2px; }
+
+/* Bottom line up front */
+.bluf { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 20px 22px; margin-bottom: 44px; }
+.kicker { font-family: var(--f-body); font-size: 14px; font-style: italic; color: var(--grey); margin: 0 0 8px; font-weight: 400; }
+.bluf .lead { font-family: var(--f-body); font-size: 22px; line-height: 1.4; margin: 0 0 14px; text-wrap: pretty; }
+.bluf ul { margin: 0; padding-left: 1.15em; display: grid; gap: 6px; }
+.bluf li::marker { color: var(--grey); }
+
+/* Sections */
+.section { margin-bottom: 44px; }
+.section > h2 { font-family: var(--f-sans); font-weight: 600; font-size: 12px; line-height: 1.3; letter-spacing: .12em; text-transform: uppercase; color: var(--grey); margin: 0 0 4px; padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+.sub { margin-top: 30px; }
+.sub > h3 { font-family: var(--f-sans); font-weight: 500; font-size: 12px; line-height: 1.3; letter-spacing: .12em; text-transform: uppercase; color: var(--grey); margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+
+/* Stories */
+.story { padding-block: 24px; border-bottom: 1px solid var(--rule); }
+.story:last-child { border-bottom: 0; padding-bottom: 4px; }
+.story h4 { font-family: var(--f-story); font-style: italic; font-weight: 700; font-size: 42px; line-height: 1.08; letter-spacing: -0.012em; margin: 0 0 18px; text-wrap: balance; }
+@media (max-width: 560px) { .story h4 { font-size: 33px; margin-bottom: 14px; } }
+/* Under-reported: same title font, smaller */
+#s-under .story h4 { font-size: 26px; line-height: 1.15; margin-bottom: 12px; }
+@media (max-width: 560px) { #s-under .story h4 { font-size: 22px; margin-bottom: 10px; } }
+.story .note-sm { margin: 0 0 12px; }
+.story p { margin: 0 0 12px; }
+.story p b { font-weight: 600; }
+.story p.take { font-style: italic; margin-top: 4px; }
+.story .sources { margin: 14px 0 0; overflow-wrap: anywhere; }
+.story .sources a { color: var(--grey); }
+.story .sources a:hover { color: var(--ink); }
+
+/* Header rows: earlier / wordmark / later, then date and edition */
+.topbar-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--rule); }
+.topbar-row #prev { justify-self: start; }
+.topbar-row #next { justify-self: end; }
+.subbar { padding: 8px 92px 9px 92px; text-align: center; position: relative; }
+#lang-toggle { position: absolute; top: 50%; transform: translateY(-50%); right: calc(max(16px, env(safe-area-inset-right, 0px)) + 36px); width: 30px; height: 30px; }
+#lang-toggle .material-symbols-outlined { font-size: 19px; }
+#theme-toggle { position: absolute; top: 50%; transform: translateY(-50%); right: max(16px, env(safe-area-inset-right, 0px)); width: 30px; height: 30px; font-style: normal; }
+#sub:not(:empty)::before { content: "\00a0\00b7\00a0"; }
+
+/* Contents: collapsible tree; section rows expand to list each story's headline */
+html { scroll-padding-top: 130px; }
+.toc { display: none; position: fixed; top: 130px; left: max(24px, calc(50% - 632px)); width: min(240px, calc(50% - 416px)); max-height: calc(100vh - 150px); overflow-y: auto; }
+@media (min-width: 1240px) { .toc.on { display: block; } }
+.toc-inline { display: none; margin: 0 0 40px; padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+@media (max-width: 1239px) { .toc-inline.on { display: block; } }
+.toc-label { margin: 0 0 10px; font-family: var(--f-sans); font-style: normal; font-weight: 600; font-size: 12px; line-height: 1.3; letter-spacing: .12em; text-transform: uppercase; color: var(--grey); }
+.toc-tree, .toc-tree ul { list-style: none; margin: 0; padding: 0; }
+.toc-tree { border-left: 1px solid var(--rule); }
+.toc-item { margin: 0; }
+.toc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin: 0; padding: 7px 8px 7px 12px; border: 0; border-radius: 6px; background: none; font: inherit; font-family: var(--f-body); font-size: 15px; font-weight: 400; line-height: 1.3; text-align: left; color: var(--grey); text-decoration: none; cursor: pointer; -webkit-text-stroke: 0; -webkit-appearance: none; appearance: none; }
+a.toc-row { display: block; }
+.toc-row:hover { color: var(--ink); text-decoration: none; }
+.toc-row.active { color: var(--ink); font-weight: 700; background: color-mix(in srgb, var(--rule) 45%, transparent); }
+.toc-chevron { font-size: 18px !important; color: var(--grey); transition: transform .15s ease; flex: none; }
+.toc-item.open > .toc-row .toc-chevron { transform: rotate(90deg); }
+.toc-panel { display: none; margin: 0 0 4px 16px; padding-left: 0; border-left: 1px solid var(--rule); }
+.toc-item.open > .toc-panel { display: block; }
+.toc-panel .toc-row { font-size: 14px; padding: 6px 8px 6px 18px; }
+
+/* Radar */
+.radar { list-style: none; margin: 0; padding: 0; }
+.radar li { padding-block: 11px; border-bottom: 1px solid var(--rule); font-size: 17px; line-height: 1.5; }
+.radar li:last-child { border-bottom: 0; }
+.radar .region { font-style: italic; color: var(--grey); }
+.radar a { font-size: 14px; font-style: italic; }
+
+/* Empty + footer */
+.empty { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 24px; }
+.empty h2 { font-family: var(--f-head); font-weight: 700; font-size: 28px; line-height: 1.15; margin: 0 0 8px; }
+.empty p { margin: 0; color: var(--grey); }
+.footer { border-top: 1px solid var(--ink); padding-top: 12px; text-align: center; }
+
+/* Back to top */
+.corner-btn { position: fixed; z-index: 20; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.12); padding: 0; }
+.corner-btn:hover { border-color: var(--ink); }
+#back-top { bottom: max(18px, env(safe-area-inset-bottom, 0px)); right: max(18px, env(safe-area-inset-right, 0px)); opacity: 0; pointer-events: none; transition: opacity .15s ease; }
+#back-top.on { opacity: 1; pointer-events: auto; }
+
+/* Arabic: right-to-left, Arabic-capable fonts, no italics and no letter-spacing (both break Arabic letterforms) */
+:root[lang="ar"] { --f-head: "Alyamama", "Source Serif 4", serif; --f-body: "Alyamama", "Source Serif 4", "Noto Naskh Arabic", serif; --f-story: "Alyamama", "Source Serif 4", "Noto Naskh Arabic", serif; --f-sans: "Alyamama", "Libre Franklin", "Noto Sans Arabic", sans-serif; }
+:root[lang="ar"] body { font-size: 18px; line-height: 1.8; }
+@media (max-width: 560px) { :root[lang="ar"] body { font-size: 17px; } }
+:root[lang="ar"] .note-sm, :root[lang="ar"] .nav, :root[lang="ar"] .story p.take, :root[lang="ar"] .story h4 { font-style: normal; }
+:root[lang="ar"] .story h4 { font-size: 36px; line-height: 1.6; margin-bottom: 4px; letter-spacing: 0; font-weight: 900; }
+@media (max-width: 560px) { :root[lang="ar"] .story h4 { font-size: 28px; margin-bottom: 2px; } }
+:root[lang="ar"] #s-under .story h4 { font-size: 26px; line-height: 1.65; margin-bottom: 2px; }
+@media (max-width: 560px) { :root[lang="ar"] #s-under .story h4 { font-size: 22px; } }
+/* Arabic article copy in Alyamama (regular; bold names use its SemiBold) */
+:root[lang="ar"] .story p:not(.sources), :root[lang="ar"] .radar li { font-family: "Alyamama", "Source Serif 4", "Noto Naskh Arabic", serif; font-size: 18px; line-height: 1.8; }
+@media (max-width: 560px) { :root[lang="ar"] .story p:not(.sources), :root[lang="ar"] .radar li { font-size: 17px; } }
+/* Alyamama is wider than Naskh, so the smaller interface text steps down a notch; 700 would resolve to its Black weight, so the active row uses 600 */
+:root[lang="ar"] .note-sm { font-size: 13px; }
+:root[lang="ar"] .nav { font-size: 13px; }
+:root[lang="ar"] .toc-row.active { font-weight: 600; }
+:root[lang="ar"] .section > h2, :root[lang="ar"] .sub > h3, :root[lang="ar"] .toc-label { letter-spacing: 0; font-size: 13px; font-weight: 600; }
+:root[lang="ar"] .toc { left: auto; right: max(24px, calc(50% - 632px)); }
+:root[lang="ar"] .toc-row { font-size: 15px; line-height: 1.5; text-align: right; padding: 7px 12px 7px 8px; }
+:root[lang="ar"] .toc-panel { margin: 0 16px 4px 0; border-left: 0; border-right: 1px solid var(--rule); }
+:root[lang="ar"] .toc-panel .toc-row { font-size: 14px; padding: 6px 18px 6px 8px; }
+:root[lang="ar"] .toc-chevron { transform: scaleX(-1); }
+:root[lang="ar"] .toc-item.open > .toc-row .toc-chevron { transform: rotate(90deg); }
+:root[lang="ar"] .radar li { line-height: 1.8; }
+:root[lang="ar"] .toc-row[dir="ltr"] { text-align: left; }
+
+</style>
+
+<header class="topbar">
+  <div class="progress" id="progress" role="progressbar" aria-label="reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+  <div class="topbar-row">
+    <button class="nav" id="prev" type="button" aria-label="previous edition" disabled>← earlier</button>
+    <h1 aria-label="early bird" title="early bird"><svg viewBox="0 0 760 552" aria-hidden="true" focusable="false"><path fill="currentColor" d="M741.4 544C717.4 532.1 673.5 478.7 619.9 396.2C590.3 350.7 589.1 349.9 539 340.6C522.8 337.6 493.5 332.1 474 328.5C454.5 324.9 437.1 321.7 435.5 321.4C433.1 321 429.2 322.5 417.5 328.3C398.6 337.6 391.4 340.5 380.3 343.1C370.6 345.3 371.6 344.7 335 370.4C312.8 385.9 309.9 387.4 301.6 386.8C294.4 386.4 281.3 379.4 266.2 368C248.7 354.7 249.7 349.6 273.5 331.7C322.7 294.6 323.4 294 329.1 278.3C335.6 260.3 337.1 264.2 308.3 223.4C296.3 206.4 275.3 176.5 261.8 156.9C237.2 121.5 231.2 114.2 223.3 110.1C221.1 109 204.9 104 187.4 99C118.9 79.4 100.6 73 43.4 48.6C12.6 35.5 4.5 29.9 6.3 22.9C10.8 5.4 166.8 0.4 271.5 14.6C333.7 23 338.5 26.2 358 72C379.6 122.7 391.6 139.7 421 161.2C440.7 175.6 445 176 466.1 165.8C496.8 150.9 513.2 148.7 535.2 156.5C548.7 161.3 550 161.4 570.6 159.2C590.7 157 601.5 157.6 601.5 160.9C601.5 162.7 593.7 166.7 576.5 173.6C552.1 183.3 551.4 184 535.6 212.6C523.1 235.1 523.2 234.3 533.6 237.8C561.6 247.1 572.2 249.6 624.3 259C667.4 266.8 669.5 267.5 680.2 278.7C695.5 294.8 707.2 318.2 721.5 361.7C741.1 420.8 750.5 462.5 753 501.6C755.6 542.9 753.7 550 741.4 544Z"/></svg><span class="wordmark">early bird</span></h1>
+    <button class="nav" id="next" type="button" aria-label="next edition" disabled>later →</button>
+  </div>
+  <div class="subbar note-sm"><span id="meta">the daily brief</span><span id="sub"></span><button class="icon-btn" id="lang-toggle" type="button" aria-label="Switch to Arabic" title="العربية"><span class="material-symbols-outlined" aria-hidden="true">translate</span></button><button class="icon-btn" id="theme-toggle" type="button" aria-label="switch to dark mode"><span class="material-symbols-outlined" aria-hidden="true">dark_mode</span></button></div>
+</header>
+<nav class="toc" id="toc" aria-label="on this page"></nav>
+<div class="page">
+  <header class="mast">
+    <div class="status note-sm" id="note" hidden></div>
+    <div class="status note-sm" id="langnote" hidden></div>
+  </header>
+
+  <nav class="toc-inline" id="toc-inline" aria-label="on this page"></nav>
+
+  <main id="main">
+    <section class="empty">
+      <h2>awaiting first edition</h2>
+      <p>Each morning a scheduled run reads the major outlets, groups related coverage into stories, and writes up what happened, why it matters and what to watch. Past editions stay one click away above.</p>
+    </section>
+  </main>
+
+  <footer class="footer note-sm" id="footer"></footer>
+</div>
+<button class="corner-btn" id="back-top" type="button" aria-label="back to top"><span class="material-symbols-outlined" aria-hidden="true">arrow_upward</span></button>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  let briefs = [];
+  let config = null;
+  let current = null;
+
+  let storySeq = 0, curStories = null, curParent = null;
+
+  // ---- language: English / Arabic ----
+  // An edition can carry an `ar` object (stories, underReported and radar in the same order as the English).
+  // Names, links, sources and section placement always come from the English record.
+  let lang = "en";
+  try { if (localStorage.getItem("eb-lang") === "ar") lang = "ar"; } catch (e) {}
+  const AR = {
+    "what matters now": "الأهم الآن",
+    "global landscape": "المشهد العالمي",
+    "power & politics": "السلطة والسياسة",
+    "us monitor": "رصد الولايات المتحدة",
+    "uk monitor": "رصد المملكة المتحدة",
+    "egypt monitor": "رصد مصر",
+    "economic currents": "التيارات الاقتصادية",
+    "under-reported": "أخبار أقل تغطية",
+    "on the radar": "على الرادار",
+    "on this page": "في هذه الصفحة",
+    "early bird": "الطائر المبكر",
+    "earlier": "الأقدم",
+    "later": "الأحدث",
+    "analytical take": "قراءة تحليلية",
+    "watch": "للمتابعة"
+  };
+  const TOPIC_AR = {
+    "world news & geopolitics": "الأخبار العالمية والجغرافيا السياسية",
+    "united states": "الولايات المتحدة",
+    "united kingdom": "المملكة المتحدة",
+    "egypt": "مصر",
+    "economy & markets": "الاقتصاد والأسواق"
+  };
+  function tr(k) { const v = lang === "ar" ? AR[String(k).toLowerCase()] : null; return v || k; }
+  function readLabel(n) {
+    if (lang !== "ar") return n + " min read";
+    if (n === 1) return "قراءة في دقيقة";
+    if (n === 2) return "قراءة في دقيقتين";
+    return "قراءة في " + n + (n <= 10 ? " دقائق" : " دقيقة");
+  }
+  function hasArabic(b) { return !!(b && b.ar && Array.isArray(b.ar.stories) && b.ar.stories.length); }
+  function localise(b) {
+    if (lang !== "ar" || !hasArabic(b)) return b;
+    const ar = b.ar;
+    const out = Object.assign({}, b);
+    const stories = b.stories || [];
+    if (ar.stories.length === stories.length) {
+      out.stories = stories.map((s, i) => {
+        const a = ar.stories[i] || {};
+        return Object.assign({}, s, {
+          headline: a.headline || s.headline,
+          body: Array.isArray(a.body) && a.body.length ? a.body : s.body,
+          analysis: s.analysis ? (a.analysis || s.analysis) : s.analysis,
+          watch: Array.isArray(a.watch) && a.watch.length ? a.watch : s.watch
+        });
+      });
+    }
+    const under = b.underReported || [];
+    if (Array.isArray(ar.underReported) && ar.underReported.length === under.length) {
+      out.underReported = under.map((x, i) => { const a = ar.underReported[i] || {}; return Object.assign({}, x, { headline: a.headline || x.headline, text: a.text || x.text }); });
+    }
+    const radar = b.radar || [];
+    if (Array.isArray(ar.radar) && ar.radar.length === radar.length) {
+      out.radar = radar.map((x, i) => { const a = ar.radar[i] || {}; return Object.assign({}, x, { text: a.text || x.text }); });
+    }
+    return out;
+  }
+  function applyLang() {
+    const ar = lang === "ar";
+    const h = document.documentElement;
+    h.setAttribute("lang", ar ? "ar" : "en");
+    h.setAttribute("dir", ar ? "rtl" : "ltr");
+    $("prev").textContent = ar ? AR["earlier"] : "← earlier";
+    $("next").textContent = ar ? AR["later"] : "later →";
+    $("prev").setAttribute("aria-label", ar ? "العدد السابق" : "previous edition");
+    $("next").setAttribute("aria-label", ar ? "العدد التالي" : "next edition");
+    $("toc").setAttribute("aria-label", tr("on this page"));
+    $("toc-inline").setAttribute("aria-label", tr("on this page"));
+    const btn = $("lang-toggle");
+    btn.setAttribute("aria-label", ar ? "Switch to English" : "التبديل إلى العربية");
+    btn.title = ar ? "English" : "العربية";
+  }
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function fmtDate(iso) {
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(lang === "ar" ? "ar-u-nu-latn" : "en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+  }
+  function fmtTime(iso) {
+    try { return new Date(iso).toLocaleString(lang === "ar" ? "ar-u-nu-latn" : "en-US", { hour: "numeric", minute: "2-digit", timeZoneName: "short" }); } catch (e) { return ""; }
+  }
+  function safeUrl(u) { return typeof u === "string" && /^https?:\/\//i.test(u) ? u : null; }
+  function link(name, url) {
+    const u = safeUrl(url);
+    if (!u) return document.createTextNode(name || "");
+    const a = el("a", null, name || "source"); a.href = u; a.target = "_blank"; a.rel = "noopener"; return a;
+  }
+
+  function readMins(b) {
+    let text = "";
+    (b.stories || []).forEach((s) => { text += " " + [s.headline, s.summary, s.context, s.implications, s.analysis].concat(Array.isArray(s.body) ? s.body : [], Array.isArray(s.watch) ? s.watch : [s.watch]).filter((x) => typeof x === "string" && x).join(" "); });
+    (b.radar || []).forEach((x) => { text += " " + (x.text || ""); });
+    (b.underReported || []).forEach((x) => { text += " " + [x.headline, x.text].filter((y) => typeof y === "string").join(" "); });
+    const words = text.trim().split(/\s+/).filter(Boolean).length;
+    return Math.max(1, Math.round(words / 230));
+  }
+
+  // Section assignment from the story's region field
+  const has = (r, words) => words.some((w) => new RegExp("(^|[^a-z])" + w + "([^a-z]|$)").test(r));
+  function sectionFor(s) {
+    const r = String(s.region || "").toLowerCase();
+    if (r.includes("what matters now")) return "now";
+    if (r.includes("economic currents")) return "econ";
+    if (r.includes("power & politics") || r.includes("power and politics")) return "power";
+    if (r.includes("us monitor")) return "us";
+    if (r.includes("uk monitor")) return "uk";
+    if (r.includes("egypt")) return "egypt";
+    if (has(r, ["united kingdom", "uk", "britain", "england", "scotland", "wales"])) return "uk";
+    if (has(r, ["united states", "us", "u\\.s\\.", "usa", "america"])) return "us";
+    if (has(r, ["economy", "economic", "markets?", "business", "energy", "trade", "finance", "oil", "commodities", "tech"])) return "econ";
+    if (s.significance === "high") return "now";
+    return "power";
+  }
+  const LANDSCAPE = [["power", "power & politics"], ["us", "US monitor"], ["uk", "UK monitor"], ["egypt", "Egypt monitor"], ["econ", "economic currents"]];
+
+  // **double asterisks** mark names, numbers and places in bold; everything else is plain text
+  // Arabic mode: English fallback text must run left-to-right or its punctuation lands on the wrong side
+  function textDir(s) {
+    const t = String(s || "");
+    const a = (t.match(/[\u0600-\u06FF]/g) || []).length;
+    const l = (t.match(/[A-Za-z]/g) || []).length;
+    return a > 0 && a / (a + l) >= 0.3 ? "rtl" : "ltr";
+  }
+
+  function rich(text, tag) {
+    const n = el(tag || "p");
+    if (lang === "ar") n.setAttribute("dir", textDir(text));
+    String(text).split(/\*\*(.+?)\*\*/g).forEach((part, i) => {
+      if (!part) return;
+      if (i % 2) n.appendChild(el("b", null, part)); else n.appendChild(document.createTextNode(part));
+    });
+    return n;
+  }
+
+  function storyEl(s) {
+    const art = el("article", "story");
+    const sid = "st-" + (++storySeq);
+    art.id = sid;
+    if (curStories) curStories.push([sid, s.headline || "untitled"]);
+    const h4 = el("h4", null, s.headline || "");
+    if (lang === "ar") h4.setAttribute("dir", textDir(s.headline));
+    art.appendChild(h4);
+    const body = Array.isArray(s.body) && s.body.length ? s.body : [s.summary, s.context].filter(Boolean);
+    body.forEach((t) => art.appendChild(rich(t, "p")));
+    const analysis = s.analysis || s.implications || "";
+    if (analysis) {
+      const p = el("p", "take");
+      if (lang === "ar") p.setAttribute("dir", textDir(analysis));
+      p.appendChild(document.createTextNode(tr("analytical take") + ": " + analysis));
+      art.appendChild(p);
+    }
+    const watch = (Array.isArray(s.watch) ? s.watch : [s.watch]).filter((w) => typeof w === "string" && w.trim());
+    if (watch.length) {
+      const p = el("p", "take");
+      if (lang === "ar") p.setAttribute("dir", textDir(watch.join(" ")));
+      p.appendChild(document.createTextNode(tr("watch") + ": " + watch.join(lang === "ar" ? "؛ " : "; ")));
+      art.appendChild(p);
+    }
+    const srcs = (s.sources || []).filter((x) => x && (x.name || x.url));
+    if (srcs.length) {
+      const p = el("p", "sources note-sm");
+      srcs.forEach((x, i) => { if (i) p.append(" · "); p.appendChild(link(x.name, x.url)); });
+      art.appendChild(p);
+    }
+    return art;
+  }
+
+  function render() {
+    const raw = briefs.find((x) => x.date === current) || briefs[0];
+    if (!raw) return;
+    current = raw.date;
+    const i = briefs.indexOf(raw);
+    const b = localise(raw);
+    const ln = $("langnote");
+    if (lang === "ar" && !hasArabic(raw)) { ln.hidden = false; ln.textContent = "النسخة العربية غير متاحة لهذا العدد بعد، ويظهر النص بالإنجليزية."; } else { ln.hidden = true; ln.textContent = ""; }
+    $("prev").disabled = i >= briefs.length - 1;
+    $("next").disabled = i <= 0;
+
+    $("meta").textContent = fmtDate(raw.date).toLowerCase() + " • " + readLabel(readMins(raw));
+    const sub = [];
+    if (b.edition) sub.push((lang === "ar" ? "العدد " : "edition ") + b.edition);
+    if (b.generatedAt) sub.push((lang === "ar" ? "أُعدّ في " : "compiled at ") + fmtTime(b.generatedAt));
+    if (b.sourceNote) sub.push(lang === "ar" && raw.ar && raw.ar.sourceNote ? String(raw.ar.sourceNote) : String(b.sourceNote).toLowerCase());
+    $("sub").textContent = sub.join(" · ");
+
+    const main = $("main");
+    main.textContent = "";
+    const toc = [];
+    storySeq = 0; curStories = null; curParent = null;
+
+    const groups = { now: [], econ: [], power: [], us: [], uk: [], egypt: [] };
+    (b.stories || []).forEach((s) => groups[sectionFor(s)].push(s));
+
+    if (groups.now.length) {
+      const sec = el("section", "section");
+      sec.id = "s-now";
+      { const t = { id: "s-now", label: tr("what matters now"), stories: [] }; toc.push(t); curStories = t.stories; }
+      sec.appendChild(el("h2", null, tr("what matters now")));
+      groups.now.forEach((s) => sec.appendChild(storyEl(s)));
+      main.appendChild(sec);
+    }
+    const subs = LANDSCAPE.filter(([k]) => groups[k].length);
+    if (subs.length) {
+      const sec = el("section", "section");
+      sec.id = "s-landscape";
+      { const t = { id: "s-landscape", label: tr("global landscape"), children: [] }; toc.push(t); curParent = t; curStories = null; }
+      sec.appendChild(el("h2", null, tr("global landscape")));
+      subs.forEach(([k, label]) => {
+        const sub = el("div", "sub");
+        sub.id = "s-" + k;
+        { const t = { id: "s-" + k, label: tr(label), stories: [] }; curParent.children.push(t); curStories = t.stories; }
+        sub.appendChild(el("h3", null, tr(label)));
+        groups[k].forEach((s) => sub.appendChild(storyEl(s)));
+        sec.appendChild(sub);
+      });
+      main.appendChild(sec);
+    }
+
+    const under = (b.underReported || []).filter((x) => x && (x.headline || x.text));
+    if (under.length) {
+      const sec = el("section", "section");
+      sec.id = "s-under";
+      { const t = { id: "s-under", label: tr("under-reported"), stories: [] }; toc.push(t); curStories = t.stories; }
+      sec.appendChild(el("h2", null, tr("under-reported")));
+      under.forEach((x) => {
+        const art = el("article", "story");
+        const sid = "st-" + (++storySeq);
+        art.id = sid;
+        curStories.push([sid, x.headline || "untitled"]);
+        if (x.headline) { const uh = el("h4", null, x.headline); if (lang === "ar") uh.setAttribute("dir", textDir(x.headline)); art.appendChild(uh); }
+        if (x.text) art.appendChild(rich(x.text, "p"));
+        if (x.source && (x.source.name || x.source.url)) {
+          const p = el("p", "sources note-sm");
+          p.appendChild(link(x.source.name, x.source.url));
+          art.appendChild(p);
+        }
+        sec.appendChild(art);
+      });
+      main.appendChild(sec);
+    }
+
+    if (b.radar && b.radar.length) {
+      const sec = el("section", "section");
+      sec.id = "s-radar"; curStories = null;
+      toc.push({ id: "s-radar", label: tr("on the radar") });
+      sec.appendChild(el("h2", null, tr("on the radar")));
+      const ul = el("ul", "radar");
+      b.radar.forEach((x) => {
+        const li = el("li");
+        if (lang === "ar") li.setAttribute("dir", textDir(x.text));
+        if (x.region) { li.appendChild(el("span", "region", String(x.region).split(" · ").map(tr).join(" · "))); li.append(". "); }
+        li.append((x.text || "") + " ");
+        if (x.source && (x.source.name || x.source.url)) li.appendChild(link(x.source.name, x.source.url));
+        ul.appendChild(li);
+      });
+      sec.appendChild(ul);
+      main.appendChild(sec);
+    }
+    renderToc(toc);
+    renderFooter();
+  }
+
+  function scrollToId(id, reduce) {
+    const t = $(id);
+    if (!t) return;
+    // Measure the sticky header so the target lands just below it, for sections and articles alike
+    const hdr = document.querySelector(".topbar");
+    const off = (hdr ? hdr.getBoundingClientRect().bottom : 0) + 14;
+    const top = t.getBoundingClientRect().top + window.scrollY - off;
+    window.scrollTo({ top: Math.max(0, top), behavior: reduce ? "auto" : "smooth" });
+  }
+  // A node is either a leaf (plain link, e.g. "on the radar") or has stories
+  // and/or children — in which case it renders as a toggle row with a panel
+  // underneath listing each story's own headline as its own link.
+  function renderNode(item, reduce, withActiveTarget) {
+    const li = el("li", "toc-item");
+    const hasKids = (item.stories && item.stories.length) || (item.children && item.children.length);
+    if (!hasKids) {
+      const a = el("a", "toc-row", item.label);
+      a.href = "#" + item.id;
+      if (withActiveTarget) a.dataset.target = item.id;
+      a.addEventListener("click", (e) => { e.preventDefault(); scrollToId(item.id, reduce); });
+      li.appendChild(a);
+      return li;
+    }
+    const btn = el("button", "toc-row");
+    btn.type = "button";
+    btn.appendChild(el("span", null, item.label));
+    const chev = el("span", "material-symbols-outlined toc-chevron", "chevron_right");
+    chev.setAttribute("aria-hidden", "true");
+    btn.appendChild(chev);
+    if (withActiveTarget) btn.dataset.target = item.id;
+    // Section rows only open and close; just the article links below them jump the page.
+    btn.addEventListener("click", () => { li.classList.toggle("open"); });
+    li.appendChild(btn);
+    const panel = el("ul", "toc-panel");
+    (item.stories || []).forEach(([sid, slabel]) => {
+      const sli = el("li");
+      const a = el("a", "toc-row", slabel);
+      if (lang === "ar") a.setAttribute("dir", textDir(slabel));
+      a.href = "#" + sid;
+      if (withActiveTarget) a.dataset.target = sid;
+      a.addEventListener("click", (e) => { e.preventDefault(); scrollToId(sid, reduce); });
+      sli.appendChild(a);
+      panel.appendChild(sli);
+    });
+    (item.children || []).forEach((c) => panel.appendChild(renderNode(c, reduce, withActiveTarget)));
+    li.appendChild(panel);
+    return li;
+  }
+  function buildTree(items, reduce, withActiveTarget) {
+    const ul = el("ul", "toc-tree");
+    items.forEach((it) => {
+      ul.appendChild(renderNode(it, reduce, withActiveTarget));
+    });
+    return ul;
+  }
+  function renderToc(items) {
+    const nav = $("toc");
+    const inl = $("toc-inline");
+    nav.textContent = "";
+    inl.textContent = "";
+    if (!items.length) { nav.classList.remove("on"); inl.classList.remove("on"); return; }
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    nav.appendChild(el("p", "note-sm toc-label", tr("on this page")));
+    nav.appendChild(buildTree(items, reduce, true));
+    nav.classList.add("on");
+    inl.appendChild(el("p", "note-sm toc-label", tr("on this page")));
+    inl.appendChild(buildTree(items, reduce, false));
+    inl.classList.add("on");
+    setActive();
+  }
+  function setActive() {
+    const links = Array.from(document.querySelectorAll("#toc .toc-row[data-target]")).filter((a) => a.offsetParent !== null);
+    const hdr = document.querySelector(".topbar");
+    const line = (hdr ? hdr.getBoundingClientRect().bottom : 0) + 40;
+    let cur = null;
+    links.forEach((a) => { const t = $(a.dataset.target); if (t && t.getBoundingClientRect().top <= line) cur = a; });
+    if (!cur && links.length) cur = links[0];
+    document.querySelectorAll("#toc .toc-row").forEach((a) => a.classList.toggle("active", a === cur));
+  }
+  window.addEventListener("scroll", setActive, { passive: true });
+  (function(){ const bar=document.getElementById("progress"); if(!bar) return;
+    function upd(){ const max=Math.max(1,document.documentElement.scrollHeight-window.innerHeight); const p=Math.min(1,Math.max(0,window.scrollY/max)); bar.style.setProperty("--p",p); bar.setAttribute("aria-valuenow",Math.round(p*100)); }
+    window.addEventListener("scroll",upd,{passive:true}); window.addEventListener("resize",upd,{passive:true}); window.addEventListener("load",upd); setInterval(upd,500); upd(); })();
+
+  function renderFooter() {
+    const f = $("footer");
+    f.textContent = "";
+    const b = briefs.find((x) => x.date === current) || briefs[0];
+    const st = b && b.stats;
+    if (st && st.articlesReviewed != null) {
+      let t;
+      if (lang === "ar") {
+        t = "المقالات التي جرت مراجعتها: " + st.articlesReviewed + " · المصادر: " + (st.sources != null ? st.sources : "عدة");
+        if (st.articlesUsed != null) t += " · قُرئ منها كاملةً: " + st.articlesUsed + " · وسائل الإعلام المعتمدة: " + (st.sourcesUsed != null ? st.sourcesUsed : "عدة");
+      } else {
+        t = "this edition: " + st.articlesReviewed + " articles reviewed from " + (st.sources != null ? st.sources : "many") + " sources";
+        if (st.articlesUsed != null) t += "; " + st.articlesUsed + " read in full from " + (st.sourcesUsed != null ? st.sourcesUsed : "several") + " outlets";
+      }
+      f.appendChild(el("div", null, t));
+    }
+    const parts = [];
+    if (lang === "ar") {
+      const tp = config && ((config.topicsAr && config.topicsAr.length) ? config.topicsAr : (config.topics || []).map((x) => TOPIC_AR[String(x).toLowerCase()] || x));
+      if (tp && tp.length) parts.push("التغطية: " + tp.join("، "));
+      if (config && (config.scheduleAr || config.schedule)) parts.push("الجدولة: " + (config.scheduleAr || config.schedule));
+      if (!parts.length) parts.push("يُعدّ يومياً من كبريات وسائل الإعلام");
+    } else {
+      if (config && config.topics && config.topics.length) parts.push("coverage: " + config.topics.join(", "));
+      if (config && config.schedule) parts.push("schedule: " + config.schedule);
+      if (!parts.length) parts.push("compiled daily from the major outlets");
+    }
+    f.appendChild(el("div", null, parts.join(" \u00b7 ")));
+  }
+
+  // Always open on the newest edition. The address never carries a date, so a saved or shared link can't pin an old one.
+  let followLatest = true;
+  try { if (location.hash) history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  function go(date) { current = date; followLatest = briefs.length > 0 && date === briefs[0].date; render(); window.scrollTo({ top: 0 }); }
+  $("prev").addEventListener("click", () => { const i = briefs.findIndex((b) => b.date === current); if (briefs[i + 1]) go(briefs[i + 1].date); });
+  $("next").addEventListener("click", () => { const i = briefs.findIndex((b) => b.date === current); if (i > 0) go(briefs[i - 1].date); });
+
+  async function start() {
+    const db = await (window.claude && window.claude.use ? window.claude.use("db") : null);
+    const note = $("note");
+    if (!db) {
+      // Standalone hosting: read static JSON files (web/briefs/index.json + one file per date).
+      try {
+        const idx = await (await fetch("briefs/index.json", { cache: "no-store" })).json();
+        const docs = await Promise.all(idx.dates.map(async (d) => { const r = await fetch("briefs/" + d + ".json", { cache: "no-store" }); return r.ok ? { date: d, ...(await r.json()) } : null; }));
+        briefs = docs.filter(Boolean).filter((b) => /^\d{4}-\d{2}-\d{2}$/.test(b.date)).sort((a, b) => (a.date < b.date ? 1 : -1));
+        try { config = await (await fetch("briefs/settings.json", { cache: "no-store" })).json(); } catch (e) { config = null; }
+        if (!briefs.length) { note.hidden = false; note.textContent = "No editions yet."; return; }
+        current = briefs[0].date; followLatest = true; render(); renderFooter();
+      } catch (e) { note.hidden = false; note.textContent = "Briefs can't be loaded. Reload the page to try again."; }
+      return;
+    }
+    const timer = setTimeout(() => { note.hidden = false; note.textContent = "Still reaching the archive. Your briefs will appear when it answers."; }, 10000);
+    db.collection("briefs").onSnapshot((snap) => {
+      if (!snap.metadata.fromCache) { clearTimeout(timer); note.hidden = true; }
+      briefs = snap.docs.map((d) => ({ date: d.id, ...d.data() })).filter((b) => /^\d{4}-\d{2}-\d{2}$/.test(b.date)).sort((a, b) => (a.date < b.date ? 1 : -1));
+      if (!briefs.length) return;
+      if (followLatest || !briefs.some((b) => b.date === current)) {
+        const was = current;
+        current = briefs[0].date;
+        followLatest = true;
+        if (was && was !== current) window.scrollTo({ top: 0 });
+      }
+      render();
+    }, () => { clearTimeout(timer); note.hidden = false; note.textContent = "The archive stopped responding. Reload the page to try again."; });
+    db.doc("config/settings").onSnapshot((snap) => { config = snap.exists ? snap.data() : null; renderFooter(); }, () => {});
+  }
+  applyLang();
+  $("lang-toggle").addEventListener("click", () => {
+    lang = lang === "ar" ? "en" : "ar";
+    try { localStorage.setItem("eb-lang", lang); } catch (e) {}
+    const y = window.scrollY;
+    applyLang();
+    render();
+    renderFooter();
+    window.scrollTo(0, y);
+  });
+  renderFooter();
+  start();
+
+  // Theme toggle
+  (function () {
+    const btn = $("theme-toggle");
+    function systemDark() { return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches; }
+    function current() {
+      const stored = document.documentElement.getAttribute("data-theme");
+      if (stored === "light" || stored === "dark") return stored;
+      return systemDark() ? "dark" : "light";
+    }
+    function label() {
+      const icon = btn.querySelector(".material-symbols-outlined");
+      const dark = current() === "dark";
+      if (icon) icon.textContent = dark ? "light_mode" : "dark_mode";
+      btn.setAttribute("aria-label", dark ? "switch to light mode" : "switch to dark mode");
+    }
+    label();
+    btn.addEventListener("click", () => {
+      const next = current() === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("eb-theme", next); } catch (e) {}
+      label();
+    });
+  })();
+
+  // Back to top
+  (function () {
+    const btn = $("back-top");
+    window.addEventListener("scroll", () => { btn.classList.toggle("on", window.scrollY > 500); }, { passive: true });
+    btn.addEventListener("click", () => {
+      const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    });
+  })();
+})();
+</script>
+
+</body></html>
