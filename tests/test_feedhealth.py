@@ -365,7 +365,8 @@ def test_every_google_news_search_is_publisher_restricted():
 
 # Domains whose names are not obviously the outlet's name.
 DOMAIN_OWNER = {"cfr.org": "councilonforeignrelations", "apnews.com": "ap", "dostor.org": "aldestour",
-                "english.ahram.org.eg": "ahram", "sis.gov.eg": "stateinformation", "jpost.com": "jerusalempost",
+                "english.ahram.org.eg": "ahram", "sis.gov.eg": "stateinformation", "jpost.com": "jerusalempost", "spiegel.de": "derspiegel", "asia.nikkei.com": "nikkeiasia",
+                "crisisgroup.org": "internationalcrisisgroup",
                 "understandingwar.org": "instituteforthestudyofwar"}
 
 

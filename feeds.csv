@@ -97,10 +97,11 @@ category,outlet,feed,url,poll_tier,volume,confidence,notes,state_media
 5 Europe Russia Ukraine,TASS,English,https://tass.com/rss/v2.xml,1,high,likely,Russian state view,true
 5 Europe Russia Ukraine,Le Monde,English,https://www.lemonde.fr/en/rss/une.xml,3,low,likely,,
 5 Europe Russia Ukraine,Der Spiegel,International,https://www.spiegel.de/international/index.rss,3,low,likely,,
-5 Europe Russia Ukraine,Der Spiegel (via Google News),Publisher site search,https://news.google.com/rss/search?q=site%3Aspiegel.de%2Finternational+when%3A2d&hl=en-US&gl=US&ceid=US:en,3,low,likely,English section only; direct feed rarely updates; publisher-path fallback,
+5 Europe Russia Ukraine,Der Spiegel (via Google News),Publisher site search,https://news.google.com/rss/search?q=site%3Aspiegel.de+when%3A2d&hl=de&gl=DE&ceid=DE:de,3,low,likely,"German edition; the English section's own feed has not updated since Nov 30, and a path-restricted search returned nothing",
 5 Europe Russia Ukraine,Institute for the Study of War,Updates,https://understandingwar.org/feed,4,low,guess,Daily battlefield assessments,
 5 Europe Russia Ukraine,Institute for the Study of War (via Google News),Publisher site search,https://news.google.com/rss/search?q=site%3Aunderstandingwar.org+when%3A7d&hl=en-US&gl=US&ceid=US:en,4,low,guess,Direct feed returns HTTP 403; publisher-domain fallback,
 6 Asia-Pacific,Nikkei Asia,All,https://asia.nikkei.com/rss/feed/nar,2,med,likely,Partly paywalled,
+6 Asia-Pacific,Nikkei Asia (via Google News),Publisher site search,https://news.google.com/rss/search?q=site%3Aasia.nikkei.com+when%3A2d&hl=en-US&gl=US&ceid=US:en,2,med,likely,"Direct feed carries no article dates, so recency cannot be verified; dated fallback",
 6 Asia-Pacific,South China Morning Post,News,https://www.scmp.com/rss/91/feed,2,med,guess,Section IDs need checking,
 6 Asia-Pacific,Xinhua,World,http://www.xinhuanet.com/english/rss/worldrss.xml,2,med,guess,Chinese state view,true
 6 Asia-Pacific,Global Times,All,https://www.globaltimes.cn/rss/outbrain.xml,2,med,guess,Chinese state view,true
@@ -153,6 +154,7 @@ category,outlet,feed,url,poll_tier,volume,confidence,notes,state_media
 10 Geopolitics analysis,Council on Foreign Relations,All,https://news.google.com/rss/search?q=site%3Acfr.org+when%3A2d&hl=en-US&gl=US&ceid=US:en,3,low,guess,Publisher-specific Google News fallback; old RSS URL returns 404,
 10 Geopolitics analysis,Chatham House,Research,https://news.google.com/rss/search?q=site%3Achathamhouse.org+when%3A2d&hl=en-US&gl=US&ceid=US:en,3,low,guess,Publisher-specific Google News fallback; direct RSS returns 403,
 10 Geopolitics analysis,International Crisis Group,All,https://www.crisisgroup.org/rss,3,low,guess,,
+10 Geopolitics analysis,International Crisis Group (via Google News),Publisher site search,https://news.google.com/rss/search?q=site%3Acrisisgroup.org+when%3A2d&hl=en-US&gl=US&ceid=US:en,3,low,guess,"Direct feed carries no article dates, so recency cannot be verified; dated fallback",
 10 Geopolitics analysis,Carnegie Endowment,Publications,https://news.google.com/rss/search?q=site%3Acarnegieendowment.org+when%3A2d&hl=en-US&gl=US&ceid=US:en,3,low,likely,Publisher-specific Google News fallback; direct feed returns no items,
 10 Geopolitics analysis,Brookings,All,https://news.google.com/rss/search?q=site%3Abrookings.edu+when%3A2d&hl=en-US&gl=US&ceid=US:en,3,low,likely,Publisher-specific Google News fallback; direct feed is unparseable,
 11 Humanitarian,The New Humanitarian,All,https://www.thenewhumanitarian.org/rss.xml,3,low,guess,,
