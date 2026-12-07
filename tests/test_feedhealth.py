@@ -480,3 +480,25 @@ def test_access_and_freshness_are_reported_separately():
 def test_cadence_is_measured_from_entry_times():
     xml = rss(*[(f"s{i}", f"https://example.com/{i}", f"Mon, {7 - i:02d} Dec 2026 10:00:00 GMT", "") for i in range(5)])
     assert collect.parse_feed_full(xml, FEED, NOW)["cadence_hours"] == 24.0
+
+
+def test_recurring_headline_on_different_pages_is_not_collapsed(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, ["2 Global general,WSJ,Main,https://wsj.example/rss,1,high,likely,"])
+    xml = rss(("Market Talk Roundup", "https://wsj.example/a", "Mon, 07 Dec 2026 09:00:00 GMT", ""),
+              ("Market Talk Roundup", "https://wsj.example/b", "Mon, 07 Dec 2026 10:00:00 GMT", ""))
+    assert collect.run(now=NOW, fetcher=lambda f: (f, xml, None)) == 2
+
+
+def test_google_news_copy_is_only_matched_within_a_few_hours(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, [
+        "1 Wires,Reuters (via Google News),a,https://news.google.com/rss/search?q=site%3Areuters.com,1,high,likely,",
+        "1 Wires,Reuters (via Google News),b,https://news.google.com/rss/search?q=site%3Areuters.com%2Fworld,1,high,likely,"])
+    def feed_xml(link, date):
+        return rss(gn("reuters.com", "Weekly column", link, date, "https://www.reuters.com", "Reuters"))
+    same = {"a": feed_xml("https://news.google.com/rss/articles/A", "Mon, 07 Dec 2026 09:00:00 GMT"),
+            "b": feed_xml("https://news.google.com/rss/articles/B", "Mon, 07 Dec 2026 09:20:00 GMT")}
+    pick = lambda m: (lambda f: (f, m["a" if f["feed"] == "a" else "b"], None))
+    assert collect.run(now=NOW, fetcher=pick(same)) == 1            # same story, two Google News ids
+    (tmp_path / "articles.jsonl").unlink(); (tmp_path / "feed_state.json").unlink()
+    later = dict(same, b=feed_xml("https://news.google.com/rss/articles/B", "Sun, 06 Dec 2026 15:00:00 GMT"))
+    assert collect.run(now=NOW, fetcher=pick(later)) == 2           # same headline a day apart = a different story

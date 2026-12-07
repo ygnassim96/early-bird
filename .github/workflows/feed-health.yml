@@ -34,8 +34,8 @@ jobs:
         env:
           DATA_DIR: scratch
         run: |
-          mkdir -p scratch && cp data/articles.jsonl data/feed_state.json scratch/ 2>/dev/null || true
-          export BEFORE=$(wc -l < scratch/articles.jsonl 2>/dev/null || echo 0)
+          mkdir -p scratch          # starts empty on purpose: everything stored was produced by this code
+          export BEFORE=0
           python -m collector.collect --force
           python - <<'PY'
           import collections, json, os

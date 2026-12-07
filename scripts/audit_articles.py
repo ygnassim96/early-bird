@@ -48,6 +48,22 @@ def main():
         by_title[NORM.sub("", a["title"].lower())].append(a)
         by_url[a["url"].split("?")[0].split("#")[0].rstrip("/")].append(a)
     same_outlet = [v for v in by_key.values() if len(v) > 1]
+    gn = lambda x: "news.google.com" in x["url"]
+    benign = [v for v in same_outlet if not any(gn(x) for x in v)]      # different direct pages with one headline: kept on purpose
+    suspect = []
+    for v in same_outlet:
+        if not any(gn(x) for x in v):
+            continue
+        ts = [collect.parse_iso(x.get("published")) for x in v]
+        ts = [t for t in ts if t]
+        if len(ts) < len(v) or max(ts) - min(ts) <= collect.SAME_STORY_WINDOW:
+            suspect.append(v)
+    out["dup_groups_direct_only_kept_by_design"] = len(benign)
+    out["dup_groups_involving_google_news_within_window"] = len(suspect)
+    say(f"DUP same outlet + same headline, all direct links with different URLs (kept on purpose): {len(benign)}")
+    say(f"DUP same outlet + same headline, involving a Google News link within {collect.SAME_STORY_WINDOW} (should be 0): {len(suspect)}")
+    for v in suspect[:10]:
+        say("  suspect", [(x["outlet"], x["published"], x["url"][:60]) for x in v][:3])
     url_dups = [v for v in by_url.values() if len(v) > 1]
     cross = [v for v in by_title.values() if len({collect.dup_key(x).split("|")[0] for x in v}) > 1]
     out["dup_same_outlet_same_headline"] = len(same_outlet)
@@ -56,8 +72,10 @@ def main():
     say(f"DUP same outlet + same headline: {len(same_outlet)} groups")
     say(f"DUP same URL (query stripped): {len(url_dups)} groups")
     say(f"DUP same headline across different outlets (wire copy or syndication): {len(cross)} groups")
-    for v in same_outlet[:10]:
-        say("  dup-sample", [(x["outlet"], x["url"][:70]) for x in v][:3])
+    for v in benign[:6]:
+        say("  kept-by-design", v[0]["title"][:60], [x["url"][-40:] for x in v][:3])
+    for v in url_dups[:8]:
+        say("  same-url", [(x["outlet"], x["url"][:90]) for x in v][:3])
     for v in sorted(cross, key=len, reverse=True)[:12]:
         say("  cross-sample", len(v), v[0]["title"][:70], sorted({x["outlet"] for x in v})[:5])
 

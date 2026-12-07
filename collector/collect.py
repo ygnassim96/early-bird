@@ -154,6 +154,35 @@ def dup_key(a: dict) -> str:
     return outlet + "|" + _NON_ALNUM.sub("", a["title"].lower())
 
 
+SAME_STORY_WINDOW = dt.timedelta(hours=3)
+
+
+def is_gnews_url(url: str) -> bool:
+    return "news.google.com" in url
+
+
+def find_duplicate(a, candidate_ids, articles):
+    """Id of an already-stored copy of the same story, or None.
+
+    Same outlet and headline is not enough: columns like "Market Talk" or "Live updates" reuse
+    one headline for different pages. Two direct links with different URLs are therefore always
+    kept. A Google News link is matched to another copy only if both were published within
+    a few hours of each other (the same story arrives with the same timestamp).
+    """
+    ta = parse_iso(a.get("published"))
+    for cid in candidate_ids:
+        c = articles.get(cid)
+        if c is None:
+            continue
+        if not is_gnews_url(c["url"]) and not is_gnews_url(a["url"]):
+            continue
+        tc = parse_iso(c.get("published"))
+        if ta and tc and abs(ta - tc) > SAME_STORY_WINDOW:
+            continue
+        return cid
+    return None
+
+
 def fetch(feed):
     """Default fetcher. Never raises; the detailed result rides along on feed["_fetch"]."""
     res = fetching.fetch_feed(feed)
@@ -186,7 +215,7 @@ def run(force=False, now=None, fetcher=fetch):
     articles = {a["id"]: a for a in load_jsonl(config.DATA / "articles.jsonl")}
     seen_keys = {}
     for a in articles.values():
-        seen_keys.setdefault(dup_key(a), a["id"])
+        seen_keys.setdefault(dup_key(a), []).append(a["id"])
 
     due = [f for f in feeds if force or is_due(f, state.get(f["id"]), now)]
     print(f"{len(feeds)} feeds, {len(due)} due")
@@ -235,21 +264,19 @@ def run(force=False, now=None, fetcher=fetch):
             if a["id"] in articles:
                 continue
             key = dup_key(a)
-            prior = seen_keys.get(key)
+            prior = find_duplicate(a, seen_keys.get(key, []), articles)
             if prior is not None:
                 old = articles[prior]
                 # Prefer the publisher's own link over a Google News redirect, if not yet tagged.
-                if "news.google.com" in old["url"] and "news.google.com" not in a["url"] and not old.get("tagged"):
+                if is_gnews_url(old["url"]) and not is_gnews_url(a["url"]) and not old.get("tagged"):
                     del articles[prior]
+                    seen_keys[key].remove(prior)
                     articles[a["id"]] = a
-                    seen_keys[key] = a["id"]
-                    dups += 1                       # same story: swapped the link, not a new article
-                    continue
-                else:
-                    dups += 1
-                    continue
+                    seen_keys[key].append(a["id"])
+                dups += 1                           # same story: not a new article
+                continue
             articles[a["id"]] = a
-            seen_keys[key] = a["id"]
+            seen_keys.setdefault(key, []).append(a["id"])
             new += 1
         st["dup_skipped"] = dups
         dup_total += dups
