@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Early Bird · Feed health</title>
+<style>
+:root{--paper:#fff;--ink:#121212;--grey:#5f5f5f;--rule:#d9d9d9;--ok:#1a7f37;--warn:#9a6700;--bad:#cf222e;--mute:#6e7781}
+@media (prefers-color-scheme:dark){:root{--paper:#141311;--ink:#e9e6df;--grey:#9b968b;--rule:#38352f;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--mute:#8b949e}}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 60px}
+h1{font:600 26px Georgia,serif;margin:0 0 4px}h2{font:600 16px Georgia,serif;margin:28px 0 8px;border-top:1px solid var(--rule);padding-top:14px}
+.sub{color:var(--grey);margin:0 0 18px}.sub a{color:inherit}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{border:1px solid var(--rule);padding:10px 12px}.tile b{display:block;font-size:22px}.tile span{color:var(--grey);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{color:var(--grey);font-weight:600;cursor:pointer;white-space:nowrap}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;border:1px solid currentColor;white-space:nowrap}
+.s-Working{color:var(--ok)}.s-stale,.s-Partially{color:var(--warn)}.s-Broken,.s-Blocked,.s-No{color:var(--bad)}.s-Not{color:var(--mute)}
+.filters{margin:10px 0}.filters button{font:inherit;margin:0 6px 6px 0;padding:3px 10px;border:1px solid var(--rule);background:none;color:inherit;border-radius:12px;cursor:pointer}
+.filters button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.err{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--grey)}
+#note{padding:10px 12px;border:1px solid var(--warn);margin:12px 0}
+</style></head><body><main>
+<h1>Feed health</h1>
+<p class="sub" id="gen">Loading…</p>
+<div id="note" hidden></div>
+<div class="tiles" id="tiles"></div>
+<h2>Publishers</h2>
+<div class="filters" id="filters"></div>
+<table id="outlets"><thead><tr><th data-k="outlet">Publisher</th><th data-k="status">Status</th><th data-k="feeds">Feeds</th><th data-k="feeds_working">Delivering</th><th data-k="last_ok">Last OK</th><th data-k="last_error">Last error</th></tr></thead><tbody></tbody></table>
+<h2>Feeds that need attention</h2>
+<table id="feeds"><thead><tr><th>Publisher</th><th>Feed</th><th>Status</th><th>Access</th><th>Freshness</th><th>Detail</th><th>Last OK</th><th>Last failure</th></tr></thead><tbody></tbody></table>
+<h2>Recent failures</h2>
+<table id="fail"><thead><tr><th>Publisher</th><th>Feed</th><th>Error</th><th>In a row</th><th>Last failure</th></tr></thead><tbody></tbody></table>
+<script>
+const LIVE="https://raw.githubusercontent.com/ygnassim96/early-bird/data/feed_health.json";
+const SNAP="health/feed_health.json";
+const $=s=>document.querySelector(s);
+const cls=s=>"s-"+s.split(" ")[0]+(s.startsWith("Working but")?"":"");
+const pill=s=>{const e=document.createElement("span");e.className="pill "+(s==="Working but stale"?"s-stale":cls(s));e.textContent=s;return e};
+const td=(r,v)=>{const c=r.insertCell();if(v instanceof Node)c.appendChild(v);else c.textContent=v==null?"":v;return c};
+const fmt=t=>t?t.replace("T"," ").replace("Z"," UTC"):"";
+let rep,filter="all",sortK="status",asc=true;
+const RANK=["Working","Working but stale","Partially working","Not yet checked","Blocked by publisher","Broken","No reliable public RSS available"];
+async function load(){
+  let src="live";
+  try{const r=await fetch(LIVE,{cache:"no-store"});if(!r.ok)throw 0;rep=await r.json()}
+  catch(e){const r=await fetch(SNAP,{cache:"no-store"});rep=await r.json();src="snapshot";
+    const n=$("#note");n.hidden=false;n.textContent="The production report is not published yet (it appears on the data branch after the first collection run with this code). This page is showing the latest report committed to this branch by the feed-health workflow."}
+  const s=rep.summary;
+  $("#gen").textContent="Generated "+fmt(s.generated)+" · last successful collection "+fmt(s.last_successful_collection)+" · source: "+(s.source||"unknown")+" · "+src;
+  try{const c=await (await fetch("health/probed_commit.txt",{cache:"no-store"})).text();if(c.trim().length>=7&&src==="snapshot")$("#gen").textContent+=" · probed commit "+c.trim().slice(0,7)}catch(e){}
+  const T=[["Feeds configured",s.feeds_configured],["Publishers",s.outlets_configured],["Reachable",s.feeds_accessible],["Fresh content",s.feeds_fresh],["Working",s.feeds_working],["Returning recent articles",s.feeds_returning_recent_articles],["Stale",s.feeds_stale],["Partially working",s.feeds_partial],["Broken",s.feeds_broken],["Blocked",s.feeds_blocked],["Not yet checked",s.feeds_not_checked]];
+  $("#tiles").innerHTML=T.map(([k,v])=>`<div class="tile"><b>${v}</b><span>${k}</span></div>`).join("");
+  const f=$("#filters");f.innerHTML="";
+  ["all",...RANK].forEach(k=>{const b=document.createElement("button");b.textContent=k==="all"?"All":k;b.setAttribute("aria-pressed",k===filter);b.onclick=()=>{filter=k;[...f.children].forEach(x=>x.setAttribute("aria-pressed",x===b));draw()};f.appendChild(b)});
+  document.querySelectorAll("#outlets th").forEach(h=>h.onclick=()=>{const k=h.dataset.k;asc=sortK===k?!asc:true;sortK=k;draw()});
+  const fe=$("#feeds tbody");rep.feeds.filter(x=>x.status!=="Working").forEach(x=>{const r=fe.insertRow();td(r,x.outlet);td(r,x.feed);td(r,pill(x.status));td(r,x.accessibility);td(r,x.freshness);td(r,x.reason);td(r,fmt(x.last_ok));td(r,fmt(x.last_failure))});
+  const fa=$("#fail tbody");rep.failures.forEach(x=>{const r=fa.insertRow();td(r,x.outlet);td(r,x.feed);const c=td(r,x.last_error);c.className="err";td(r,x.consecutive_failures);td(r,fmt(x.last_failure))});
+  draw();
+}
+function draw(){
+  const tb=$("#outlets tbody");tb.innerHTML="";
+  let rows=rep.outlets.filter(o=>filter==="all"||o.status===filter);
+  rows.sort((a,b)=>{let x=a[sortK],y=b[sortK];if(sortK==="status"){x=RANK.indexOf(x);y=RANK.indexOf(y)}
+    x=x==null?"":x;y=y==null?"":y;return(x<y?-1:x>y?1:0)*(asc?1:-1)||a.outlet.localeCompare(b.outlet)});
+  rows.forEach(o=>{const r=tb.insertRow();td(r,o.outlet);td(r,pill(o.status));td(r,o.feeds);td(r,o.feeds_working);td(r,fmt(o.last_ok));const c=td(r,o.last_error);c.className="err"});
+}
+load().catch(e=>{$("#gen").textContent="Could not load the health report.";console.error(e)});
+</script></main></body></html>

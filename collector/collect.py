@@ -3,13 +3,14 @@ import argparse
 import csv
 import datetime as dt
 import hashlib
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import parse_qs, urlsplit
 
 import feedparser
-import requests
 
-from . import config
+from . import config, fetching
 from .util import (article_id, canonical_url, iso, load_json, load_jsonl, parse_iso,
                    save_json, save_jsonl, strip_html, utcnow)
 
@@ -45,32 +46,83 @@ def entry_time(e):
     return None
 
 
-def parse_feed_bytes(content: bytes, feed: dict, now: dt.datetime):
-    """Turn raw feed XML into article dicts. Returns (articles, error)."""
+HOSTNAME_RE = re.compile(r"(?:www\.)?[\w-]+(?:\.[\w-]+)+", re.I)
+SITE_RE = re.compile(r"(?:^|\s)site:([A-Za-z0-9.-]+)", re.I)
+
+
+def expected_domain(feed):
+    """Publisher domain a Google News `site:` search is restricted to, else None."""
+    if "news.google.com" not in feed["url"]:
+        return None
+    q = parse_qs(urlsplit(feed["url"]).query).get("q", [""])[0]
+    m = SITE_RE.search(q)
+    if not m:
+        return None
+    d = m.group(1).lower()
+    return d[4:] if d.startswith("www.") else d
+
+
+def host_matches(href, domain) -> bool:
+    host = urlsplit(href or "").netloc.lower().split(":")[0]
+    host = host[4:] if host.startswith("www.") else host
+    return bool(host) and (host == domain or host.endswith("." + domain))
+
+
+def parse_feed_full(content: bytes, feed: dict, now: dt.datetime) -> dict:
+    """Parse feed XML and report both the articles and what the feed itself looks like."""
     parsed = feedparser.parse(content)
+    info = {"articles": [], "error": None, "entries": len(parsed.entries), "newest": None,
+            "format": parsed.version or None, "bozo": bool(parsed.bozo), "undated": 0,
+            "off_publisher": 0, "unverified_publisher": 0, "expected_domain": expected_domain(feed)}
+    info["empty"] = False
+    info["cadence_hours"] = None
     if not parsed.entries:
-        return [], ("unparseable" if parsed.bozo else "no items")
+        if parsed.version and not parsed.bozo:
+            info["empty"] = True            # a well-formed feed with nothing in it right now: reachable, not broken
+        else:
+            info["error"] = "unparseable" if parsed.bozo else "no items"
+        return info
     is_gnews = "news.google.com" in feed["url"]
+    expected = info["expected_domain"]
+    times = sorted((t for t in (entry_time(e) for e in parsed.entries) if t), reverse=True)[:12]
+    if len(times) >= 3:                     # typical hours between articles, for judging freshness
+        gaps = sorted((a - b).total_seconds() / 3600 for a, b in zip(times, times[1:]))
+        info["cadence_hours"] = round(gaps[len(gaps) // 2], 1)
     cutoff = now - dt.timedelta(hours=config.RETAIN_HOURS)
-    out = []
     for e in parsed.entries:
         link = (e.get("link") or "").strip()
         title = strip_html(e.get("title") or "", 300)
         if not link or not title:
             continue
         t = entry_time(e)
-        if t and t < cutoff:
-            continue
         if t and t > now + dt.timedelta(hours=6):
             t = now
+        if t is None:
+            info["undated"] += 1
+        elif info["newest"] is None or t > info["newest"]:
+            info["newest"] = t
+        if t and t < cutoff:
+            continue
         outlet = feed["outlet"]
         if is_gnews:
-            src = (e.get("source") or {}).get("title")
-            if src:
-                outlet = src
-                if title.endswith(" - " + src):
-                    title = title[: -(len(src) + 3)]
-        out.append({
+            src = e.get("source") or {}
+            if expected:
+                # A publisher-restricted search must only yield that publisher's articles.
+                href = src.get("href")
+                if not href:
+                    info["unverified_publisher"] += 1
+                elif not host_matches(href, expected):
+                    info["off_publisher"] += 1
+                    continue
+            if src.get("title"):
+                outlet = src["title"]
+                if expected and HOSTNAME_RE.fullmatch(outlet):
+                    # Google sometimes names the source by hostname ("AFP.com"): use the publisher's name
+                    title = title[: -(len(outlet) + 3)] if title.endswith(" - " + outlet) else title
+                    outlet = feed["outlet"].replace(" (via Google News)", "").strip()
+                if title.endswith(" - " + outlet):
+                    title = title[: -(len(outlet) + 3)]
+        info["articles"].append({
             "id": article_id(link),
             "url": link,
             "title": title,
@@ -82,18 +134,93 @@ def parse_feed_bytes(content: bytes, feed: dict, now: dt.datetime):
             "first_seen": iso(now),
             "summary": strip_html(e.get("summary") or e.get("description") or "", 500),
         })
-    return out, None
+    return info
+
+
+def parse_feed_bytes(content: bytes, feed: dict, now: dt.datetime):
+    """Turn raw feed XML into article dicts. Returns (articles, error)."""
+    info = parse_feed_full(content, feed, now)
+    return info["articles"], info["error"]
+
+
+OUTLET_ALIASES = {"wsj": "wallstreetjournal", "nyt": "newyorktimes", "wapo": "washingtonpost",
+                  "ft": "financialtimes", "scmp": "southchinamorningpost"}
+_NON_ALNUM = re.compile(r"[^0-9a-z\u0080-\uffff]+")
+
+
+def dup_key(a: dict) -> str:
+    """Same outlet + same headline = same story, whichever feed it arrived through."""
+    name = a["outlet"].lower().replace("(via google news)", "").strip()
+    name = re.sub(r"^the\s+|\s+news$", "", name)       # "The Guardian" == "Guardian", "AP News" == "AP"
+    name = re.sub(r"\.(com|org|net|eu|co\.uk|gov\.eg)$", "", name)    # "Bloomberg.com" == "Bloomberg"
+    outlet = OUTLET_ALIASES.get(_NON_ALNUM.sub("", name), _NON_ALNUM.sub("", name))
+    return outlet + "|" + _NON_ALNUM.sub("", a["title"].lower())
+
+
+SAME_STORY_WINDOW = dt.timedelta(hours=3)
+
+
+def is_gnews_url(url: str) -> bool:
+    return "news.google.com" in url
+
+
+SCRIPT_PATH = re.compile(r"\.(php|aspx?|jsp|cfm|cgi)$", re.I)
+
+
+def same_page(u1: str, u2: str) -> bool:
+    """Same host and path, ignoring the query. Not used for script-style URLs, where the query picks the page."""
+    a, b = urlsplit(u1), urlsplit(u2)
+    path = a.path.rstrip("/")
+    return (a.netloc.lower() == b.netloc.lower() and path == b.path.rstrip("/")
+            and path.count("/") >= 2 and not SCRIPT_PATH.search(path))
+
+
+def find_duplicate(a, candidate_ids, articles):
+    """Id of an already-stored copy of the same story, or None.
+
+    Same outlet and headline is not enough: columns like "Market Talk" or "Live updates" reuse
+    one headline for different pages. Two direct links with different URLs are therefore always
+    kept. A Google News link is matched to another copy only if both were published within
+    a few hours of each other (the same story arrives with the same timestamp).
+    """
+    ta = parse_iso(a.get("published"))
+    for cid in candidate_ids:
+        c = articles.get(cid)
+        if c is None:
+            continue
+        if not is_gnews_url(c["url"]) and not is_gnews_url(a["url"]):
+            if same_page(a["url"], c["url"]):       # same page, differing only by a feed-source query (?mod=, ?maca=)
+                return cid
+            continue
+        tc = parse_iso(c.get("published"))
+        if ta and tc and abs(ta - tc) > SAME_STORY_WINDOW:
+            continue
+        return cid
+    return None
 
 
 def fetch(feed):
+    """Default fetcher. Never raises; the detailed result rides along on feed["_fetch"]."""
+    res = fetching.fetch_feed(feed)
+    feed["_fetch"] = res
+    return feed, res["content"], res["error"]
+
+
+def _safe_fetch(fetcher, feed):
     try:
-        r = requests.get(feed["url"], headers={"User-Agent": config.UA, "Accept": "application/rss+xml, application/xml, text/xml, */*"},
-                         timeout=25)
-    except requests.RequestException as e:
-        return feed, None, type(e).__name__
-    if r.status_code != 200:
-        return feed, None, f"HTTP {r.status_code}"
-    return feed, r.content, None
+        return fetcher(feed)
+    except Exception as e:                       # one bad feed must not stop the run
+        return feed, None, f"internal: {type(e).__name__}"
+
+
+def record_fetch(st, feed, now):
+    """Copy transport details from the fetch into the feed's health record."""
+    f = feed.get("_fetch") or {}
+    st["last_status"] = f.get("status")
+    st["last_kind"] = f.get("kind")
+    st["attempts"] = f.get("attempts")
+    st["content_type"] = f.get("content_type")
+    st["elapsed"] = f.get("elapsed")
 
 
 def run(force=False, now=None, fetcher=fetch):
@@ -102,35 +229,74 @@ def run(force=False, now=None, fetcher=fetch):
     feeds = load_feeds()
     state = load_json(config.DATA / "feed_state.json", {})
     articles = {a["id"]: a for a in load_jsonl(config.DATA / "articles.jsonl")}
+    seen_keys = {}
+    for a in articles.values():
+        seen_keys.setdefault(dup_key(a), []).append(a["id"])
 
     due = [f for f in feeds if force or is_due(f, state.get(f["id"]), now)]
     print(f"{len(feeds)} feeds, {len(due)} due")
-    with ThreadPoolExecutor(max_workers=16) as pool:
-        results = list(pool.map(fetcher, due))
+    with ThreadPoolExecutor(max_workers=config.FETCH_WORKERS) as pool:
+        results = list(pool.map(lambda f: _safe_fetch(fetcher, f), due))
 
     today = now.strftime("%Y-%m-%d")
-    new_total = ok = failed = 0
+    new_total = ok = failed = dup_total = 0
     for feed, content, err in results:
         st = state.setdefault(feed["id"], {"consecutive_failures": 0, "new_per_day": {}})
         st["last_checked"] = iso(now)
-        items = []
+        record_fetch(st, feed, now)
+        info = None
         if content is not None:
-            items, err = parse_feed_bytes(content, feed, now)
+            try:
+                info = parse_feed_full(content, feed, now)
+                err = info["error"]
+            except Exception as e:               # malformed feed: record it, keep going
+                err = f"parse error: {type(e).__name__}"
         if err:
             st["consecutive_failures"] = st.get("consecutive_failures", 0) + 1
+            st["fail_runs"] = st.get("fail_runs", 0) + 1
             st["last_error"] = err
+            st["last_failure"] = iso(now)
             failed += 1
+            print(f"  FAIL {feed['outlet']} / {feed['feed']}: {err}")
             continue
         ok += 1
         st["consecutive_failures"] = 0
+        st["ok_runs"] = st.get("ok_runs", 0) + 1
         st["last_error"] = None
         st["last_ok"] = iso(now)
-        st["items_in_feed"] = len(items)
-        new = 0
+        items = info["articles"]
+        st["items_in_feed"] = len(items)          # unchanged meaning: items inside the retention window (digest reads this)
+        st["entries_in_feed"] = info["entries"]   # everything the feed currently lists
+        st["items_recent"] = len(items)
+        st["newest_item"] = iso(info["newest"]) if info["newest"] else st.get("newest_item")
+        st["undated"] = info["undated"]
+        st["empty"] = info["empty"]
+        st["cadence_hours"] = info["cadence_hours"]
+        st["off_publisher"] = info["off_publisher"]
+        st["unverified_publisher"] = info["unverified_publisher"]
+        st["format"] = info["format"]
+        st["malformed"] = info["bozo"]
+        new = dups = 0
         for a in items:
-            if a["id"] not in articles:
-                articles[a["id"]] = a
-                new += 1
+            if a["id"] in articles:
+                continue
+            key = dup_key(a)
+            prior = find_duplicate(a, seen_keys.get(key, []), articles)
+            if prior is not None:
+                old = articles[prior]
+                # Prefer the publisher's own link over a Google News redirect, if not yet tagged.
+                if is_gnews_url(old["url"]) and not is_gnews_url(a["url"]) and not old.get("tagged"):
+                    del articles[prior]
+                    seen_keys[key].remove(prior)
+                    articles[a["id"]] = a
+                    seen_keys[key].append(a["id"])
+                dups += 1                           # same story: not a new article
+                continue
+            articles[a["id"]] = a
+            seen_keys.setdefault(key, []).append(a["id"])
+            new += 1
+        st["dup_skipped"] = dups
+        dup_total += dups
         st["new_per_day"][today] = st["new_per_day"].get(today, 0) + new
         # keep two weeks of daily counts
         for d in sorted(st["new_per_day"])[:-14]:
@@ -148,7 +314,12 @@ def run(force=False, now=None, fetcher=fetch):
 
     save_jsonl(config.DATA / "articles.jsonl", kept)
     save_json(config.DATA / "feed_state.json", state)
-    print(f"fetched ok={ok} failed={failed}; new articles={new_total}; stored={len(kept)}")
+    try:                                         # reporting must never fail the collection
+        from . import feedhealth
+        feedhealth.write_reports(feeds, state, now, config.DATA)
+    except Exception as e:
+        print(f"health report skipped: {type(e).__name__}: {e}")
+    print(f"fetched ok={ok} failed={failed}; new articles={new_total}; duplicates skipped={dup_total}; stored={len(kept)}")
     return new_total
 
 

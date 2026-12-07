@@ -1,0 +1,19 @@
+{
+ "articles": 5059,
+ "dup_groups_direct_only_kept_by_design": 7,
+ "dup_groups_involving_google_news_within_window": 0,
+ "dup_same_outlet_same_headline": 25,
+ "dup_same_url": 0,
+ "same_headline_different_outlets": 136,
+ "hostname_named_outlets": 124,
+ "site_feeds_with_multiple_outlet_names": 7,
+ "direct_feed_outlet_mismatch": 0,
+ "google_news_links": 2788,
+ "google_news_links_from_outlets_that_also_have_a_direct_feed": 402,
+ "decode_sample": {
+  "tried": 40,
+  "decoded": 37,
+  "failed": 3,
+  "domain_mismatch": 0
+ }
+}
