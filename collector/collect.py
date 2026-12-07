@@ -46,6 +46,7 @@ def entry_time(e):
     return None
 
 
+HOSTNAME_RE = re.compile(r"(?:www\.)?[\w-]+(?:\.[\w-]+)+", re.I)
 SITE_RE = re.compile(r"(?:^|\s)site:([A-Za-z0-9.-]+)", re.I)
 
 
@@ -106,6 +107,10 @@ def parse_feed_full(content: bytes, feed: dict, now: dt.datetime) -> dict:
                     continue
             if src.get("title"):
                 outlet = src["title"]
+                if expected and HOSTNAME_RE.fullmatch(outlet):
+                    # Google sometimes names the source by hostname ("AFP.com"): use the publisher's name
+                    title = title[: -(len(outlet) + 3)] if title.endswith(" - " + outlet) else title
+                    outlet = feed["outlet"].replace(" (via Google News)", "").strip()
                 if title.endswith(" - " + outlet):
                     title = title[: -(len(outlet) + 3)]
         info["articles"].append({

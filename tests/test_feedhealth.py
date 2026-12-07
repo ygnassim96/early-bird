@@ -433,3 +433,11 @@ def test_legacy_state_without_newest_item_is_judged_from_daily_counts():
     assert fh.classify(f, old, NOW)[0] == fh.STALE
     empty = dict(legacy, new_per_day={})
     assert fh.classify(f, empty, NOW)[0] == fh.STALE
+
+
+def test_hostname_source_names_become_the_publisher_name():
+    f = dict(FEED, outlet="AFP (via Google News)", url="https://news.google.com/rss/search?q=site%3Aafp.com+when%3A2d")
+    xml = rss(gn("afp.com", "Ceasefire talks", "https://news.google.com/rss/articles/Q1",
+                 "Mon, 07 Dec 2026 10:00:00 GMT", "https://www.afp.com", "AFP.com"))
+    a = collect.parse_feed_full(xml, f, NOW)["articles"][0]
+    assert (a["outlet"], a["title"]) == ("AFP", "Ceasefire talks")
