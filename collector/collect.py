@@ -143,6 +143,8 @@ def parse_feed_bytes(content: bytes, feed: dict, now: dt.datetime):
     return info["articles"], info["error"]
 
 
+OUTLET_ALIASES = {"wsj": "wallstreetjournal", "nyt": "newyorktimes", "wapo": "washingtonpost",
+                  "ft": "financialtimes", "scmp": "southchinamorningpost"}
 _NON_ALNUM = re.compile(r"[^0-9a-z\u0080-\uffff]+")
 
 
@@ -150,7 +152,8 @@ def dup_key(a: dict) -> str:
     """Same outlet + same headline = same story, whichever feed it arrived through."""
     name = a["outlet"].lower().replace("(via google news)", "").strip()
     name = re.sub(r"^the\s+|\s+news$", "", name)       # "The Guardian" == "Guardian", "AP News" == "AP"
-    outlet = _NON_ALNUM.sub("", name)
+    name = re.sub(r"\.(com|org|net|eu|co\.uk|gov\.eg)$", "", name)    # "Bloomberg.com" == "Bloomberg"
+    outlet = OUTLET_ALIASES.get(_NON_ALNUM.sub("", name), _NON_ALNUM.sub("", name))
     return outlet + "|" + _NON_ALNUM.sub("", a["title"].lower())
 
 
@@ -159,6 +162,17 @@ SAME_STORY_WINDOW = dt.timedelta(hours=3)
 
 def is_gnews_url(url: str) -> bool:
     return "news.google.com" in url
+
+
+SCRIPT_PATH = re.compile(r"\.(php|aspx?|jsp|cfm|cgi)$", re.I)
+
+
+def same_page(u1: str, u2: str) -> bool:
+    """Same host and path, ignoring the query. Not used for script-style URLs, where the query picks the page."""
+    a, b = urlsplit(u1), urlsplit(u2)
+    path = a.path.rstrip("/")
+    return (a.netloc.lower() == b.netloc.lower() and path == b.path.rstrip("/")
+            and path.count("/") >= 2 and not SCRIPT_PATH.search(path))
 
 
 def find_duplicate(a, candidate_ids, articles):
@@ -175,6 +189,8 @@ def find_duplicate(a, candidate_ids, articles):
         if c is None:
             continue
         if not is_gnews_url(c["url"]) and not is_gnews_url(a["url"]):
+            if same_page(a["url"], c["url"]):       # same page, differing only by a feed-source query (?mod=, ?maca=)
+                return cid
             continue
         tc = parse_iso(c.get("published"))
         if ta and tc and abs(ta - tc) > SAME_STORY_WINDOW:

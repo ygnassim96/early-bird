@@ -511,3 +511,24 @@ def test_items_in_feed_keeps_its_old_meaning_for_the_digest(tmp_path, monkeypatc
     collect.run(now=NOW, fetcher=lambda f: (f, xml, None))
     st = list(json.loads((tmp_path / "feed_state.json").read_text()).values())[0]
     assert st["items_in_feed"] == 1 and st["entries_in_feed"] == 2     # digest.feed_health reads items_in_feed
+
+
+def test_same_page_with_different_feed_query_is_one_article(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, [
+        "2 Global general,WSJ,Markets,https://wsj.example/a,1,high,likely,",
+        "2 Global general,WSJ,US,https://wsj.example/b,1,high,likely,"])
+    def xml(q):
+        return rss(("Oil rebounds", f"https://wsj.example/business/oil-rebounds-5f3a?mod={q}", "Mon, 07 Dec 2026 09:00:00 GMT", ""))
+    assert collect.run(now=NOW, fetcher=lambda f: (f, xml("markets" if f["feed"] == "Markets" else "us"), None)) == 1
+
+
+def test_script_style_urls_keep_distinct_pages(tmp_path, monkeypatch):
+    assert not collect.same_page("https://x.example/article.php?id=1", "https://x.example/article.php?id=2")
+    assert not collect.same_page("https://x.example/?p=1", "https://x.example/?p=2")
+    assert collect.same_page("https://x.example/news/a-1?x=1", "https://x.example/news/a-1?y=2")
+
+
+def test_outlet_name_variants_share_one_dup_key():
+    mk = lambda o: {"outlet": o, "title": "Oil Prices Pare Gains"}
+    assert collect.dup_key(mk("WSJ")) == collect.dup_key(mk("Wall Street Journal"))
+    assert collect.dup_key(mk("Bloomberg.com")) == collect.dup_key(mk("Bloomberg"))
