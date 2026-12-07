@@ -126,6 +126,7 @@ category,outlet,feed,url,poll_tier,volume,confidence,notes,state_media
 7 Africa,Punch,All,https://punchng.com/feed/,2,med,likely,Nigeria,
 7 Africa,The East African,All,https://news.google.com/rss/search?q=site%3Atheeastafrican.co.ke+when%3A2d&hl=en-US&gl=US&ceid=US:en,3,low,guess,Publisher-specific Google News fallback; direct RSS returns 403,
 7 Africa,Nation Africa,All,https://nation.africa/kenya/rss.xml,3,low,guess,Kenya,
+7 Africa,Nation Africa (via Google News),Publisher site search,https://news.google.com/rss/search?q=site%3Anation.africa+when%3A2d&hl=en-US&gl=US&ceid=US:en,3,low,guess,Direct feed returned HTTP 404 in a live probe (200 in earlier ones); publisher-domain fallback,
 7 Africa,Mada Masr,English,https://www.madamasr.com/en/feed/,3,low,likely,Egypt. Independent. Shut down by court order 27 Oct 2026; feed kept in case it resumes,
 7 Africa,Sudan Tribune,All,https://news.google.com/rss/search?q=site%3Asudantribune.com+when%3A2d&hl=en-US&gl=US&ceid=US:en,3,low,likely,Publisher-specific Google News fallback; direct RSS returns 403,
 8 Latin America,Americas Quarterly,All,https://news.google.com/rss/search?q=site%3Aamericasquarterly.org+when%3A2d&hl=en-US&gl=US&ceid=US:en,3,low,likely,Publisher-specific Google News fallback; direct RSS returns 403,
