@@ -77,7 +77,8 @@ def freshness(feed, st, now) -> str:
             newest = min(dt.datetime.strptime(max(days), "%Y-%m-%d").replace(tzinfo=dt.timezone.utc)
                          + dt.timedelta(days=1), now)
     if newest is None:
-        return "Undated" if (st.get("items_in_feed") or 0) and st.get("undated", 0) >= (st.get("items_in_feed") or 0) else "Empty"
+        n = st.get("entries_in_feed", st.get("items_in_feed")) or 0
+        return "Undated" if n and st.get("undated", 0) >= n else "Empty"
     return "Fresh" if (now - newest).total_seconds() / 3600 <= stale_limit(feed, st) else "Stale"
 
 
@@ -100,7 +101,7 @@ def classify(feed, st, now):
             return BROKEN, f"{err}: no usable feed at this URL"
         return BROKEN, f"{err}"
     # last fetch succeeded: judge the content
-    n = st.get("items_in_feed") or 0
+    n = st.get("entries_in_feed", st.get("items_in_feed")) or 0
     newest = parse_iso(st.get("newest_item"))
     estimated = ""
     if "newest_item" not in st:
@@ -144,7 +145,7 @@ def feed_record(feed, st, now):
         "last_checked": st.get("last_checked"), "last_ok": st.get("last_ok"),
         "last_failure": st.get("last_failure"), "last_error": st.get("last_error"),
         "consecutive_failures": st.get("consecutive_failures", 0),
-        "items_in_feed": st.get("items_in_feed"), "items_recent": st.get("items_recent"),
+        "items_in_feed": st.get("entries_in_feed", st.get("items_in_feed")), "items_recent": st.get("items_recent"),
         "newest_item": st.get("newest_item"),
         "newest_age_hours": round((now - newest).total_seconds() / 3600, 1) if newest else None,
         "off_publisher": st.get("off_publisher", 0), "dup_skipped": st.get("dup_skipped", 0),
@@ -255,8 +256,8 @@ def probe(feed, now, limiter=None, get=None, sleep=None):
         if st["last_kind"] == "ok":
             st["last_kind"] = "not_a_feed"
         return st
-    st.update(consecutive_failures=0, last_error=None, last_ok=iso(now), items_in_feed=info["entries"],
-              items_recent=len(info["articles"]), undated=info["undated"], off_publisher=info["off_publisher"],
+    st.update(consecutive_failures=0, last_error=None, last_ok=iso(now), items_in_feed=len(info["articles"]),
+              entries_in_feed=info["entries"], items_recent=len(info["articles"]), undated=info["undated"], off_publisher=info["off_publisher"],
               unverified_publisher=info["unverified_publisher"], format=info["format"], malformed=info["bozo"], empty=info["empty"], cadence_hours=info["cadence_hours"],
               newest_item=iso(info["newest"]) if info["newest"] else None, _articles=info["articles"])
     return st

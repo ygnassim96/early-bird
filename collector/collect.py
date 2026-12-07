@@ -249,7 +249,8 @@ def run(force=False, now=None, fetcher=fetch):
         st["last_error"] = None
         st["last_ok"] = iso(now)
         items = info["articles"]
-        st["items_in_feed"] = info["entries"]
+        st["items_in_feed"] = len(items)          # unchanged meaning: items inside the retention window (digest reads this)
+        st["entries_in_feed"] = info["entries"]   # everything the feed currently lists
         st["items_recent"] = len(items)
         st["newest_item"] = iso(info["newest"]) if info["newest"] else st.get("newest_item")
         st["undated"] = info["undated"]

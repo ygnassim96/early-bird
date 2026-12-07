@@ -502,3 +502,12 @@ def test_google_news_copy_is_only_matched_within_a_few_hours(tmp_path, monkeypat
     (tmp_path / "articles.jsonl").unlink(); (tmp_path / "feed_state.json").unlink()
     later = dict(same, b=feed_xml("https://news.google.com/rss/articles/B", "Sun, 06 Dec 2026 15:00:00 GMT"))
     assert collect.run(now=NOW, fetcher=pick(later)) == 2           # same headline a day apart = a different story
+
+
+def test_items_in_feed_keeps_its_old_meaning_for_the_digest(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch, ["2 Global general,Good,Main,https://good.example/rss,2,med,likely,"])
+    xml = rss(("New", "https://good.example/n", "Mon, 07 Dec 2026 10:00:00 GMT", ""),
+              ("Old", "https://good.example/o", "Mon, 30 Nov 2026 10:00:00 GMT", ""))
+    collect.run(now=NOW, fetcher=lambda f: (f, xml, None))
+    st = list(json.loads((tmp_path / "feed_state.json").read_text()).values())[0]
+    assert st["items_in_feed"] == 1 and st["entries_in_feed"] == 2     # digest.feed_health reads items_in_feed
