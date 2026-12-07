@@ -30,6 +30,21 @@ jobs:
         run: bash scripts/load_data.sh
       - name: Probe every feed
         run: python -m collector.feedhealth --live --state data/feed_state.json --out health-report
+      - name: Dry-run collection into a scratch copy (nothing is published)
+        env:
+          DATA_DIR: scratch
+        run: |
+          mkdir -p scratch && cp data/articles.jsonl data/feed_state.json scratch/ 2>/dev/null || true
+          before=$(wc -l < scratch/articles.jsonl 2>/dev/null || echo 0)
+          python -m collector.collect --force
+          python - <<'PY'
+          import collections, json
+          rows = [json.loads(l) for l in open("scratch/articles.jsonl") if l.strip()]
+          c = collections.Counter(r["outlet"] for r in rows)
+          print(f"ARTICLES stored={len(rows)} outlets={len(c)}; stored before run: ${before}")
+          print("GOOGLE-NEWS-LINKS", sum("news.google.com" in r["url"] for r in rows))
+          for name, n in sorted(c.items(), key=lambda kv: kv[0].lower()): print(f"OUTLET {n:4d} {name}")
+          PY
       - name: Summary
         if: always()
         run: |
