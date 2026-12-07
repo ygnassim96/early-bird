@@ -45,6 +45,42 @@ def kind_of(st) -> str:
     return "error" if err else "ok"
 
 
+MAX_STALE_HOURS = 14 * 24      # however slow a publisher is, two weeks of silence is stale
+
+
+def stale_limit(feed, st) -> float:
+    """Hours of silence tolerated: the tier default, stretched for publishers that are slow by habit."""
+    base = config.STALE_HOURS.get(feed["tier"], 36)
+    cad = st.get("cadence_hours")
+    return min(max(base, 3 * cad), MAX_STALE_HOURS) if cad else base
+
+
+def accessibility(st) -> str:
+    """Can we get the feed at all? Independent of whether it has anything new."""
+    if not st or not st.get("last_checked"):
+        return "Not yet checked"
+    if not st.get("consecutive_failures"):
+        return "Reachable"
+    return {"blocked": "Blocked", "rate_limited": "Rate limited", "gone": "Not found",
+            "not_a_feed": "Not a feed", "not_acceptable": "Not accepted", "timeout": "Unreachable",
+            "network": "Unreachable", "server_error": "Server error"}.get(kind_of(st), "Error")
+
+
+def freshness(feed, st, now) -> str:
+    """Is the content recent for this publisher? Only meaningful when the feed is reachable."""
+    if accessibility(st) != "Reachable":
+        return "Unknown"
+    newest = parse_iso(st.get("newest_item"))
+    if "newest_item" not in st:
+        days = [d for d, c in (st.get("new_per_day") or {}).items() if c > 0]
+        if days:
+            newest = min(dt.datetime.strptime(max(days), "%Y-%m-%d").replace(tzinfo=dt.timezone.utc)
+                         + dt.timedelta(days=1), now)
+    if newest is None:
+        return "Undated" if (st.get("items_in_feed") or 0) and st.get("undated", 0) >= (st.get("items_in_feed") or 0) else "Empty"
+    return "Fresh" if (now - newest).total_seconds() / 3600 <= stale_limit(feed, st) else "Stale"
+
+
 def classify(feed, st, now):
     """Return (status, reason) for one feed from its health record."""
     if not st or not st.get("last_checked"):
@@ -77,12 +113,16 @@ def classify(feed, st, now):
     off = st.get("off_publisher", 0)
     if n and st.get("off_publisher") and off / max(n, 1) > OFF_PUBLISHER_SHARE:
         return PARTIAL, f"{off} of {n} items came from other publishers (dropped)"
+    if st.get("empty") and newest is None:
+        return STALE, "feed is reachable and well-formed but holds no items right now"
     if newest is None:
         if n and st.get("undated", 0) >= n:
             return PARTIAL, "articles carry no dates, recency cannot be verified"
+        if st.get("empty") or not n:
+            return STALE, "feed is reachable and well-formed but holds no items right now"
         return STALE, "no dated articles seen" + estimated
     age_h = (now - newest).total_seconds() / 3600
-    limit = config.STALE_HOURS.get(feed["tier"], 36)
+    limit = stale_limit(feed, st)
     if age_h > limit:
         return STALE, f"newest article is {age_h:.0f}h old (limit {limit}h for tier {feed['tier']})" + estimated
     if st.get("malformed"):
@@ -97,6 +137,8 @@ def feed_record(feed, st, now):
     return {
         "outlet": feed["outlet"], "feed": feed["feed"], "url": feed["url"], "category": feed["category"],
         "tier": feed["tier"], "id": feed["id"], "status": status, "reason": reason,
+        "accessibility": accessibility(st), "freshness": freshness(feed, st, now),
+        "typical_gap_hours": st.get("cadence_hours"),
         "http_status": st.get("last_status"), "kind": kind_of(st) if st.get("last_checked") else None,
         "content_type": st.get("content_type"), "format": st.get("format"),
         "last_checked": st.get("last_checked"), "last_ok": st.get("last_ok"),
@@ -115,7 +157,7 @@ def outlet_name(feed) -> str:
     return feed["outlet"].replace(" (via Google News)", "").strip()
 
 
-def build_report(feeds, state, now):
+def build_report(feeds, state, now, source="stored collection state"):
     recs = [feed_record(f, state.get(f["id"]), now) for f in feeds]
     by_outlet = {}
     for r in recs:
@@ -135,7 +177,9 @@ def build_report(feeds, state, now):
     counts = {s: sum(r["status"] == s for r in recs) for s in ORDER}
     oc = {s: sum(o["status"] == s for o in outlets) for s in ORDER}
     summary = {
-        "generated": iso(now),
+        "generated": iso(now), "source": source,
+        "feeds_accessible": sum(r["accessibility"] == "Reachable" for r in recs),
+        "feeds_fresh": sum(r["freshness"] == "Fresh" for r in recs),
         "feeds_configured": len(recs), "outlets_configured": len(outlets),
         "feeds_working": counts[WORKING],
         "feeds_returning_recent_articles": sum(
@@ -155,10 +199,11 @@ def build_report(feeds, state, now):
 
 def render_markdown(rep) -> str:
     s = rep["summary"]
-    L = [f"# Feed health report", "", f"Generated {s['generated']}", "",
+    L = [f"# Feed health report", "", f"Generated {s['generated']} · source: {s['source']}", "",
          "| Measure | Value |", "|---|---|",
          f"| Feeds configured | {s['feeds_configured']} |",
          f"| Publishers configured | {s['outlets_configured']} |",
+         f"| Feeds reachable | {s['feeds_accessible']} |", f"| Feeds with fresh content | {s['feeds_fresh']} |",
          f"| Feeds working | {s['feeds_working']} |",
          f"| Feeds returning recent articles | {s['feeds_returning_recent_articles']} |",
          f"| Stale | {s['feeds_stale']} |", f"| Partially working | {s['feeds_partial']} |",
@@ -168,15 +213,15 @@ def render_markdown(rep) -> str:
     L += ["## Publishers", "", "| Publisher | Status | Feeds | Feeds delivering | Last OK | Last error |", "|---|---|---|---|---|---|"]
     for o in rep["outlets"]:
         L.append(f"| {o['outlet']} | {o['status']} | {o['feeds']} | {o['feeds_working']} | {o['last_ok'] or ''} | {o['last_error'] or ''} |")
-    L += ["", "## Feeds that need attention", "", "| Publisher | Feed | Status | Detail | Last OK | Last failure |", "|---|---|---|---|---|---|"]
+    L += ["", "## Feeds that need attention", "", "| Publisher | Feed | Status | Access | Freshness | Detail | Last OK | Last failure |", "|---|---|---|---|---|---|---|---|"]
     for r in rep["feeds"]:
         if r["status"] != WORKING:
-            L.append(f"| {r['outlet']} | {r['feed']} | {r['status']} | {r['reason']} | {r['last_ok'] or ''} | {r['last_failure'] or ''} |")
+            L.append(f"| {r['outlet']} | {r['feed']} | {r['status']} | {r['accessibility']} | {r['freshness']} | {r['reason']} | {r['last_ok'] or ''} | {r['last_failure'] or ''} |")
     return "\n".join(L) + "\n"
 
 
-def write_reports(feeds, state, now, out_dir):
-    rep = build_report(feeds, state, now)
+def write_reports(feeds, state, now, out_dir, source="stored collection state"):
+    rep = build_report(feeds, state, now, source)
     save_json(out_dir / "feed_health.json", rep)
     (out_dir / "feed_health.md").write_text(render_markdown(rep), encoding="utf-8")
     return rep
@@ -212,7 +257,7 @@ def probe(feed, now, limiter=None, get=None, sleep=None):
         return st
     st.update(consecutive_failures=0, last_error=None, last_ok=iso(now), items_in_feed=info["entries"],
               items_recent=len(info["articles"]), undated=info["undated"], off_publisher=info["off_publisher"],
-              unverified_publisher=info["unverified_publisher"], format=info["format"], malformed=info["bozo"],
+              unverified_publisher=info["unverified_publisher"], format=info["format"], malformed=info["bozo"], empty=info["empty"], cadence_hours=info["cadence_hours"],
               newest_item=iso(info["newest"]) if info["newest"] else None, _articles=info["articles"])
     return st
 
@@ -263,7 +308,7 @@ def main(argv=None):
     state = load_json(args.state or config.DATA / "feed_state.json", {})
     if args.live:
         state = live_check(feeds, now, state)
-    rep = write_reports(feeds, state, now, out)
+    rep = write_reports(feeds, state, now, out, "live probe" if args.live else "stored collection state")
     s = rep["summary"]
     print(f"{s['feeds_configured']} feeds / {s['outlets_configured']} publishers: "
           + ", ".join(f"{k} {v}" for k, v in s["feed_status_counts"].items() if v))

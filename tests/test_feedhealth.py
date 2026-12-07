@@ -441,3 +441,42 @@ def test_hostname_source_names_become_the_publisher_name():
                  "Mon, 07 Dec 2026 10:00:00 GMT", "https://www.afp.com", "AFP.com"))
     a = collect.parse_feed_full(xml, f, NOW)["articles"][0]
     assert (a["outlet"], a["title"]) == ("AFP", "Ceasefire talks")
+
+
+def test_empty_but_wellformed_feed_is_reachable_not_broken():
+    empty = b'<?xml version="1.0"?><rss version="2.0"><channel><title>t</title></channel></rss>'
+    info = collect.parse_feed_full(empty, FEED, NOW)
+    assert info["error"] is None and info["empty"] is True
+    st = {"last_checked": iso(NOW), "consecutive_failures": 0, "last_ok": iso(NOW), "items_in_feed": 0, "empty": True}
+    assert fh.classify(FEED, st, NOW)[0] == fh.STALE
+    assert (fh.accessibility(st), fh.freshness(FEED, st, NOW)) == ("Reachable", "Empty")
+
+
+def test_html_error_page_is_still_not_a_feed():
+    assert collect.parse_feed_full(b"<html><body>Blocked</body></html>", FEED, NOW)["error"] is not None
+
+
+def test_slow_publishers_are_not_stale_just_for_being_slow():
+    f = dict(FEED, tier=3)                                    # 96h default
+    quiet = {"last_checked": iso(NOW), "consecutive_failures": 0, "last_ok": iso(NOW), "items_in_feed": 5,
+             "newest_item": iso(NOW - dt.timedelta(hours=150)), "cadence_hours": 60}   # posts every ~2.5 days
+    assert fh.classify(f, quiet, NOW)[0] == fh.WORKING            # limit stretches to 180h
+    dead = dict(quiet, newest_item=iso(NOW - dt.timedelta(days=30)))
+    assert fh.classify(f, dead, NOW)[0] == fh.STALE               # capped at 14 days
+    assert dict(quiet)["cadence_hours"] and fh.stale_limit(f, dict(quiet, cadence_hours=500)) == fh.MAX_STALE_HOURS
+
+
+def test_access_and_freshness_are_reported_separately():
+    f = dict(FEED, tier=1)
+    stale = _st(newest_item=iso(NOW - dt.timedelta(days=5)))
+    assert (fh.accessibility(stale), fh.freshness(f, stale, NOW)) == ("Reachable", "Stale")
+    blocked = _st(consecutive_failures=9, last_error="HTTP 403", last_kind="blocked")
+    assert (fh.accessibility(blocked), fh.freshness(f, blocked, NOW)) == ("Blocked", "Unknown")
+    assert fh.accessibility({}) == "Not yet checked"
+    rec = fh.feed_record(f, stale, NOW)
+    assert rec["accessibility"] == "Reachable" and rec["freshness"] == "Stale" and rec["status"] == fh.STALE
+
+
+def test_cadence_is_measured_from_entry_times():
+    xml = rss(*[(f"s{i}", f"https://example.com/{i}", f"Mon, {7 - i:02d} Dec 2026 10:00:00 GMT", "") for i in range(5)])
+    assert collect.parse_feed_full(xml, FEED, NOW)["cadence_hours"] == 24.0

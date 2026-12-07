@@ -74,11 +74,20 @@ def parse_feed_full(content: bytes, feed: dict, now: dt.datetime) -> dict:
     info = {"articles": [], "error": None, "entries": len(parsed.entries), "newest": None,
             "format": parsed.version or None, "bozo": bool(parsed.bozo), "undated": 0,
             "off_publisher": 0, "unverified_publisher": 0, "expected_domain": expected_domain(feed)}
+    info["empty"] = False
+    info["cadence_hours"] = None
     if not parsed.entries:
-        info["error"] = "unparseable" if parsed.bozo else "no items"
+        if parsed.version and not parsed.bozo:
+            info["empty"] = True            # a well-formed feed with nothing in it right now: reachable, not broken
+        else:
+            info["error"] = "unparseable" if parsed.bozo else "no items"
         return info
     is_gnews = "news.google.com" in feed["url"]
     expected = info["expected_domain"]
+    times = sorted((t for t in (entry_time(e) for e in parsed.entries) if t), reverse=True)[:12]
+    if len(times) >= 3:                     # typical hours between articles, for judging freshness
+        gaps = sorted((a - b).total_seconds() / 3600 for a, b in zip(times, times[1:]))
+        info["cadence_hours"] = round(gaps[len(gaps) // 2], 1)
     cutoff = now - dt.timedelta(hours=config.RETAIN_HOURS)
     for e in parsed.entries:
         link = (e.get("link") or "").strip()
@@ -215,6 +224,8 @@ def run(force=False, now=None, fetcher=fetch):
         st["items_recent"] = len(items)
         st["newest_item"] = iso(info["newest"]) if info["newest"] else st.get("newest_item")
         st["undated"] = info["undated"]
+        st["empty"] = info["empty"]
+        st["cadence_hours"] = info["cadence_hours"]
         st["off_publisher"] = info["off_publisher"]
         st["unverified_publisher"] = info["unverified_publisher"]
         st["format"] = info["format"]
