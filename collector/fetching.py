@@ -56,7 +56,7 @@ def http_kind(status: int) -> str:
     """Name the failure so reports can tell a blocked feed from a dead one."""
     if status == 200:
         return "ok"
-    if status in (401, 403, 451):
+    if status in (401, 402, 403, 451):   # 402 = paywall; never bypassed
         return "blocked"
     if status in (404, 410):
         return "gone"

@@ -532,3 +532,17 @@ def test_outlet_name_variants_share_one_dup_key():
     mk = lambda o: {"outlet": o, "title": "Oil Prices Pare Gains"}
     assert collect.dup_key(mk("WSJ")) == collect.dup_key(mk("Wall Street Journal"))
     assert collect.dup_key(mk("Bloomberg.com")) == collect.dup_key(mk("Bloomberg"))
+
+
+def test_402_paywall_is_blocked_by_publisher_not_broken():
+    # fetch layer: named blocked, not retried (we never try to get past a paywall)
+    get = Scripted(Resp(402))
+    r = fetching.fetch_feed(FEED, limiter=FastLimiter(), get=get, **NOSLEEP)
+    assert (r["kind"], r["status"], r["attempts"]) == ("blocked", 402, 1) and len(get.calls) == 1
+    # health layer: both a fresh state record and a legacy one (last_error only)
+    f = dict(FEED, tier=1)
+    assert fh.classify(f, _st(consecutive_failures=9, last_error="HTTP 402", last_kind="blocked", last_ok=None), NOW)[0] == fh.BLOCKED
+    assert fh.classify(f, _st(consecutive_failures=9, last_error="HTTP 402", last_ok=None), NOW)[0] == fh.BLOCKED
+    assert fh.accessibility(_st(consecutive_failures=9, last_error="HTTP 402", last_ok=None, last_checked=iso(NOW))) == "Blocked"
+    # other non-success statuses stay Broken
+    assert fh.classify(f, _st(consecutive_failures=9, last_error="HTTP 202", last_ok=None), NOW)[0] == fh.BROKEN
