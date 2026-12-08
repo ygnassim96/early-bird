@@ -137,6 +137,10 @@ def test_digest_end_to_end(tmp_path, monkeypatch):
     assert any(r["title"] == "Local bridge reopens" for r in d["radar"])
     for name in ("digest.json", "digest_top.md", "feed_health.json"):
         assert (tmp_path / name).exists()
+    plan = json.loads((tmp_path / "brief" / "edition_plan.json").read_text())
+    assert plan["sections"]["top"], "the oil story should head the shortlist"
+    assert all(e["n_outlets"] >= 1 for v in plan["sections"].values() for e in v)
+    assert "verification" in d["clusters"][0] and "single_outlet" in d["clusters"][0]
     health = json.loads((tmp_path / "feed_health.json").read_text())
     assert health[0]["status"] == "never checked"
 

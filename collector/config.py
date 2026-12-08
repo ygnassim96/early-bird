@@ -31,9 +31,11 @@ PAYWALLED_DOMAINS = {
     "asia.nikkei.com", "nikkei.com", "foreignaffairs.com",
 }
 
-# Topics left out of the digest (the brief is about world affairs).
+# Topics left out of the digest (the brief is about world affairs). "other" is NOT excluded: the tagger
+# used it for real news such as accidents and disasters (a 26-death tunnel fire was lost this way);
+# titles that are only a section name or ticker code are dropped by digest.is_junk_title instead.
 EXCLUDE_TOPICS = set(
-    t.strip() for t in os.environ.get("EXCLUDE_TOPICS", "sports,culture,other").split(",") if t.strip()
+    t.strip() for t in os.environ.get("EXCLUDE_TOPICS", "sports,culture").split(",") if t.strip()
 )
 
 MAX_ENRICH_PER_RUN = int(os.environ.get("MAX_ENRICH_PER_RUN", "500"))
@@ -47,3 +49,20 @@ TEXT_CHARS = int(os.environ.get("TEXT_CHARS", "1000"))
 MAX_CLUSTERS = int(os.environ.get("MAX_CLUSTERS", "120"))
 SUMMARISE_TOP = int(os.environ.get("SUMMARISE_TOP", "60"))
 RADAR_ITEMS = int(os.environ.get("RADAR_ITEMS", "60"))
+
+# Second pass over the clusters (collector/grouping.py). REGROUP=0 turns it off.
+REGROUP = os.environ.get("REGROUP", "1") != "0"
+GROUP_MERGE_HARD = float(os.environ.get("GROUP_MERGE_HARD", "0.55"))   # centroid cosine that always joins
+GROUP_MERGE_SOFT = float(os.environ.get("GROUP_MERGE_SOFT", "0.45"))   # joins only if a rare entity is shared
+GROUP_MAX_SIZE = int(os.environ.get("GROUP_MAX_SIZE", "40"))
+GROUP_EJECT_BELOW = float(os.environ.get("GROUP_EJECT_BELOW", "0.10"))
+GROUP_RARE_DF = int(os.environ.get("GROUP_RARE_DF", "8"))
+
+# Full article text for the summaries (collector/fulltext.py). The stored text is cut at TEXT_CHARS, so the
+# digest fetches more for the articles it is about to summarise. FULLTEXT_PER_CLUSTER=0 turns it off.
+FULLTEXT_PER_CLUSTER = int(os.environ.get("FULLTEXT_PER_CLUSTER", "4"))
+FULLTEXT_CHARS = int(os.environ.get("FULLTEXT_CHARS", "6000"))
+FULLTEXT_BUDGET_S = int(os.environ.get("FULLTEXT_BUDGET_S", "300"))
+FULLTEXT_WORKERS = int(os.environ.get("FULLTEXT_WORKERS", "6"))
+SUMMARY_ITEM_CHARS = int(os.environ.get("SUMMARY_ITEM_CHARS", "2500"))     # per article sent to Gemini
+SUMMARY_TOTAL_CHARS = int(os.environ.get("SUMMARY_TOTAL_CHARS", "16000"))  # per cluster sent to Gemini

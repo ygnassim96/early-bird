@@ -90,9 +90,21 @@ def compact_cluster(c, members=None):
         "outlet_disagreement": _cut(c.get("outlet_disagreement"), 300),
         "n_articles": c["n_articles"], "n_outlets": c["n_outlets"], "outlets": c.get("outlets", [])[:6],
         "entities": c.get("entities", [])[:6],
+        "single_outlet": c.get("single_outlet", c["n_outlets"] == 1),
+        "check": _check_view(c.get("verification")),
         "articles": [{"title": _cut(a["title"], 120), "outlet": a["outlet"],
                       "url": _link(a)} for a in arts[:3]],
     }
+
+
+def _check_view(v):
+    """What a writer needs from the summary check: whether to double-check it, and which facts have one source."""
+    if not v:
+        return None
+    return {"needs_review": v.get("needs_review", False),
+            "unsupported": (v.get("unsupported_numbers") or [])[:5] + (v.get("unsupported_names") or [])[:5],
+            "single_source_facts": v.get("single_source_facts") or [],
+            "fact_sources": [o[:3] for o in (v.get("key_fact_sources") or [])[:5]]}
 
 
 def compact_single(a):
@@ -127,6 +139,70 @@ def _fill(header, clusters, singles):
 
 def _write(path, obj):
     path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+PLAN_QUOTAS = {"top": 6, "us": 3, "uk": 3, "egypt": 3, "economy": 4, "politics": 4}
+
+
+def _flags(c, n_outlets):
+    flags = []
+    if n_outlets <= 1:
+        flags.append("single outlet")
+    if (c.get("verification") or {}).get("needs_review"):
+        flags.append("check numbers/names against sources")
+    if c.get("coherent") is False:
+        flags.append("mixed story")
+    return flags
+
+
+def edition_plan(pairs, singles, generated_at):
+    """A ranked shortlist per section, so each edition starts from the same rules instead of a hand pick:
+    corroborated stories (several outlets) first, in rank order, each story in one section only;
+    US/UK/Egypt monitors take up to 3 and are topped up with single-outlet items only when fewer than 3 stories
+    qualify (flagged, never padded beyond the quota). Also lists the high-ranked stories left out."""
+    taken = {}
+    plan = {}
+
+    def add(section, entry):
+        plan.setdefault(section, []).append(entry)
+        taken[entry["rank"]] = section
+
+    def cluster_entry(c, i):
+        return {"rank": c["rank"], "kind": "story", "headline": c["headline"], "n_outlets": c["n_outlets"],
+                "outlets": c.get("outlets", [])[:5], "flags": _flags(c, c["n_outlets"]),
+                "key_facts": len(c.get("key_facts") or [])}
+
+    def fill(section, test, quota, singles_test=None):
+        for c, i in pairs:
+            if len(plan.get(section, [])) >= quota:
+                break
+            if c["rank"] in taken or c["n_outlets"] < 2 or not test(c, i):
+                continue
+            add(section, cluster_entry(c, i))
+        if singles_test:
+            for a in singles:
+                if len(plan.get(section, [])) >= quota:
+                    break
+                if singles_test(a) and not any(e.get("url") == _link(a) for e in plan.get(section, [])):
+                    plan.setdefault(section, []).append({
+                        "kind": "single", "headline": _cut(a["title"], 140), "outlet": a["outlet"], "url": _link(a),
+                        "n_outlets": 1, "flags": ["single outlet"]})
+        plan.setdefault(section, [])
+
+    fill("top", lambda c, i: c["n_outlets"] >= 3, PLAN_QUOTAS["top"])
+    for key in ("us", "uk", "egypt"):
+        fill(key, lambda c, i, k=key: _share(i["members"], lambda m: _country(m, k)) >= 0.5, PLAN_QUOTAS[key],
+             singles_test=lambda a, k=key: _country(a, k))
+    fill("economy", lambda c, i: _share(i["members"], _econ) >= 0.5, PLAN_QUOTAS["economy"])
+    fill("politics", lambda c, i: c.get("topic") in POLITICS_TOPICS, PLAN_QUOTAS["politics"])
+
+    left_out = [{"rank": c["rank"], "headline": c["headline"], "n_outlets": c["n_outlets"]}
+                for c, i in pairs[:30] if c["rank"] not in taken and c["n_outlets"] >= 3][:12]
+    return {"generated_at": generated_at,
+            "how_to_use": "Start from these shortlists. Each story appears once. 'flags' say what to double-check "
+                          "before writing; 'left_out' are well-covered stories that did not fit a section "
+                          "(candidates for radar or under-reported).",
+            "quotas": PLAN_QUOTAS, "sections": plan, "left_out": left_out}
 
 
 def write(digest, clusters, singles):
@@ -183,10 +259,18 @@ def write(digest, clusters, singles):
     index_files.append({"file": "radar.json", "url": BASE_URL + "radar.json", "description": doc["description"],
                         "clusters": 0, "singles": len(doc["singles"]), "omitted": doc["omitted"]})
 
+    plan = edition_plan(pairs, singles, digest["generated_at"])
+    _write(out / "edition_plan.json", plan)
+    index_files.append({"file": "edition_plan.json", "url": BASE_URL + "edition_plan.json",
+                        "description": "Ranked shortlist per section with flags; start here.",
+                        "clusters": sum(1 for v in plan["sections"].values() for e in v if e["kind"] == "story"),
+                        "singles": sum(1 for v in plan["sections"].values() for e in v if e["kind"] == "single"),
+                        "omitted": {"clusters": 0, "singles": 0}})
+
     index = {
         "generated_at": digest["generated_at"], "window_hours": digest.get("window_hours"),
         "stats": digest["stats"],
-        "how_to_read": "Fetch each file listed below; each is small enough to read in full. Clusters are stories "
+        "how_to_read": "Start with edition_plan.json (a ranked shortlist per section with flags). Then fetch each file listed below; each is small enough to read in full. Clusters are stories "
                        "covered by several outlets, ranked best first (rank is the overall rank). Each cluster's "
                        "key_facts are specific details (figures, quotes, dates) pulled from the member articles' "
                        "own text, worth using over re-deriving the same facts from the summary. Singles are "

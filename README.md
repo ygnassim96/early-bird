@@ -35,7 +35,7 @@ Results live on a single-commit `data` branch (it is replaced on every run, so t
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Model used for tagging and story summaries. Change it if Google retires this one. |
 | `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Model used to group similar articles. |
 | `GEMINI_RPM` | `12` | Requests per minute. Lower it if you hit rate limits. |
-| `EXCLUDE_TOPICS` | `sports,culture,other` | Topics left out of the digest. |
+| `EXCLUDE_TOPICS` | `sports,culture` | Topics left out of the digest. |
 
 ## Notes
 
@@ -46,3 +46,18 @@ Results live on a single-commit `data` branch (it is replaced on every run, so t
 - Feeds that fail three times in a row are checked less often (up to once a day).
 - GitHub pauses scheduled workflows in a public repo after 60 days with no repository activity. If the digest stops, open the Actions tab and re-enable it.
 - Run the tests with `pip install -r requirements.txt pytest && pytest`.
+
+
+## Accuracy checks (added Dec 2026)
+
+- **Regroup pass** (`collector/grouping.py`, `REGROUP=0` to turn off): after HDBSCAN, articles that do not fit their cluster
+  are pulled out, and clusters or loose articles that are the same story (matched on headline, tag summary and named
+  entities, no model calls) are joined, up to `GROUP_MAX_SIZE`. This stops one story being split across several
+  low-ranked clusters and cut off by `MAX_CLUSTERS`.
+- **Incoherent clusters**: if Gemini reports a cluster as mixed, the worst-fitting article is dropped and the summary is asked for again once.
+- **Full text for summaries** (`collector/fulltext.py`): the top clusters fetch up to `FULLTEXT_CHARS` per article
+  (`FULLTEXT_PER_CLUSTER` articles each, within `FULLTEXT_BUDGET_S`). Paywalled domains are never fetched; any failure falls back to the stored text.
+- **Summary check** (`collector/verify.py`): every number and name in a summary is looked up in the text Gemini was shown.
+  Anything not found is listed in `verification` and sets `needs_review`. Each key fact carries the outlets it came from, so single-source facts are visible.
+- **`other` topic** is no longer excluded; titles that are only a section name or ticker code are dropped (`digest.is_junk_title`).
+- **`brief/edition_plan.json`**: a ranked shortlist per section (US/UK/Egypt up to 3 each, never padded) with flags, so an edition starts from the same rules each day.
