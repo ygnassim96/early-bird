@@ -18,7 +18,7 @@ A story can appear in more than one file (e.g. a Bank of England decision is in 
 import json
 import re
 
-from . import config
+from . import config, outlets
 
 MAX_BYTES = int(__import__("os").environ.get("BRIEF_FILE_MAX_BYTES", "40000"))
 MAX_SECTION_CLUSTERS = 18   # leave room in each section file for single-source items
@@ -72,6 +72,28 @@ def _share(members, test) -> float:
     return sum(1 for m in members if test(m)) / max(1, len(members))
 
 
+def monitor_pick(pairs, key):
+    """Stories for the `key` monitor, best first. A story qualifies when at least half its articles are about the
+    country AND the outlets covering it carry enough local weight (outlets.local_score), including at least one home or
+    regional outlet: those count in full, international and foreign-focused outlets add a capped amount. Ranked by local weight, with the
+    overall story score as a smaller tie-breaker."""
+    out = []
+    for c, i in pairs:
+        if _share(i["members"], lambda m: _country(m, key)) < 0.5:
+            continue
+        loc = outlets.local_score(i["members"], key)
+        if loc < config.MONITOR_MIN_LOCAL or outlets.home_score(i["members"], key) < outlets.REGIONAL_W:
+            continue    # international outlets alone never make a monitor story
+        out.append((loc + config.MONITOR_RANK_BLEND * c.get("score", 0.0), loc, c, i))
+    out.sort(key=lambda x: -x[0])
+    return out
+
+
+def monitor_single(a, key) -> bool:
+    """A single-outlet item is monitor-worthy only from a home or regional outlet."""
+    return _country(a, key) and outlets.weight(a.get("outlet"), a.get("real_url") or a.get("url"), key) >= outlets.REGIONAL_W
+
+
 def _link(a) -> str:
     return a.get("real_url") or a["url"]
 
@@ -81,7 +103,7 @@ def _cut(s, n):
     return s if len(s) <= n else s[: n - 1].rstrip() + "…"
 
 
-def compact_cluster(c, members=None):
+def compact_cluster(c, members=None, local=None):
     arts = members if members is not None else c.get("articles", [])
     return {
         "rank": c["rank"], "headline": c["headline"], "summary": _cut(c.get("summary"), 700),
@@ -91,6 +113,7 @@ def compact_cluster(c, members=None):
         "n_articles": c["n_articles"], "n_outlets": c["n_outlets"], "outlets": c.get("outlets", [])[:6],
         "entities": c.get("entities", [])[:6],
         "single_outlet": c.get("single_outlet", c["n_outlets"] == 1),
+        **({"local_score": local} if local is not None else {}),
         "check": _check_view(c.get("verification")),
         "articles": [{"title": _cut(a["title"], 120), "outlet": a["outlet"],
                       "url": _link(a)} for a in arts[:3]],
@@ -189,10 +212,25 @@ def edition_plan(pairs, singles, generated_at):
                         "n_outlets": 1, "flags": ["single outlet"]})
         plan.setdefault(section, [])
 
-    fill("top", lambda c, i: c["n_outlets"] >= 3, PLAN_QUOTAS["top"])
+    # Country monitors pick first, by local weight (see outlets.py); the Top list then takes what is left.
     for key in ("us", "uk", "egypt"):
-        fill(key, lambda c, i, k=key: _share(i["members"], lambda m: _country(m, k)) >= 0.5, PLAN_QUOTAS[key],
-             singles_test=lambda a, k=key: _country(a, k))
+        for _, loc, c, i in monitor_pick(pairs, key):
+            if len(plan.get(key, [])) >= PLAN_QUOTAS[key]:
+                break
+            if c["rank"] in taken or c["n_outlets"] < 2:
+                continue
+            e = cluster_entry(c, i)
+            e["local_score"] = loc
+            add(key, e)
+        for a in singles:
+            if len(plan.get(key, [])) >= PLAN_QUOTAS[key]:
+                break
+            if monitor_single(a, key) and not any(e.get("url") == _link(a) for e in plan.get(key, [])):
+                plan.setdefault(key, []).append({
+                    "kind": "single", "headline": _cut(a["title"], 140), "outlet": a["outlet"], "url": _link(a),
+                    "n_outlets": 1, "flags": ["single outlet"]})
+        plan.setdefault(key, [])
+    fill("top", lambda c, i: c["n_outlets"] >= 3, PLAN_QUOTAS["top"])
     fill("economy", lambda c, i: _share(i["members"], _econ) >= 0.5, PLAN_QUOTAS["economy"])
     fill("politics", lambda c, i: c.get("topic") in POLITICS_TOPICS, PLAN_QUOTAS["politics"])
 
@@ -217,8 +255,7 @@ def write(digest, clusters, singles):
     view = lambda c, inner: compact_cluster(c, inner["members"])
 
     def country(key):
-        return [view(c, i) for c, i in pairs
-                if _share(i["members"], lambda m: _country(m, key)) >= 0.5]
+        return [compact_cluster(c, i["members"], local=loc) for _, loc, c, i in monitor_pick(pairs, key)]
 
     sections = {
         "top": ("Highest-ranked stories overall, for 'what matters now'.",
@@ -232,12 +269,12 @@ def write(digest, clusters, singles):
                       and not any(_share(i["members"], lambda m, k=k: _country(m, k)) >= 0.5 for k in GEO)],
                      [compact_single(a) for a in singles
                       if a.get("topic") in POLITICS_TOPICS and not any(_country(a, k) for k in GEO)]),
-        "us": ("US monitor: stories mainly about the United States.", country("us"),
-               [compact_single(a) for a in singles if _country(a, "us")]),
-        "uk": ("UK monitor: stories mainly about the United Kingdom.", country("uk"),
-               [compact_single(a) for a in singles if _country(a, "uk")]),
-        "egypt": ("Egypt monitor: stories mainly about Egypt.", country("egypt"),
-                  [compact_single(a) for a in singles if _country(a, "egypt")]),
+        "us": ("US monitor: stories mainly about the United States, ranked by coverage from US outlets.", country("us"),
+               [compact_single(a) for a in singles if monitor_single(a, "us")]),
+        "uk": ("UK monitor: stories mainly about the United Kingdom, ranked by coverage from UK outlets.", country("uk"),
+               [compact_single(a) for a in singles if monitor_single(a, "uk")]),
+        "egypt": ("Egypt monitor: stories mainly about Egypt, ranked by coverage from Egyptian and Arab-region outlets.", country("egypt"),
+                  [compact_single(a) for a in singles if monitor_single(a, "egypt")]),
     }
 
     used = set()

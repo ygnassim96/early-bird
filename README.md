@@ -61,3 +61,13 @@ Results live on a single-commit `data` branch (it is replaced on every run, so t
   Anything not found is listed in `verification` and sets `needs_review`. Each key fact carries the outlets it came from, so single-source facts are visible.
 - **`other` topic** is no longer excluded; titles that are only a section name or ticker code are dropped (`digest.is_junk_title`).
 - **`brief/edition_plan.json`**: a ranked shortlist per section (US/UK/Egypt up to 3 each, never padded) with flags, so an edition starts from the same rules each day.
+
+## Country monitors (US, UK, Egypt)
+
+A story reaches a monitor when at least half its articles are about the country **and** the outlets covering it
+carry enough local weight (`collector/outlets.py`): home outlets (by name or web domain) count 1.0, regional outlets
+that follow the country closely (Arab-region outlets for Egypt) 0.8, international outlets 0.3 and foreign-focused
+outlets (an Israeli or Iranian paper on a UK story) 0.1. International and foreign-focused outlets together add at
+most 1.0, and at least one home or regional outlet is required. Stories are ranked by this local weight; the overall
+story score is only a tie-breaker (`MONITOR_RANK_BLEND`). Single-outlet items qualify only from a home or regional
+outlet. Tune with `MONITOR_MIN_LOCAL` and `MONITOR_RANK_BLEND`; add outlets to the sets in `outlets.py`.

@@ -66,3 +66,9 @@ FULLTEXT_BUDGET_S = int(os.environ.get("FULLTEXT_BUDGET_S", "300"))
 FULLTEXT_WORKERS = int(os.environ.get("FULLTEXT_WORKERS", "6"))
 SUMMARY_ITEM_CHARS = int(os.environ.get("SUMMARY_ITEM_CHARS", "2500"))     # per article sent to Gemini
 SUMMARY_TOTAL_CHARS = int(os.environ.get("SUMMARY_TOTAL_CHARS", "16000"))  # per cluster sent to Gemini
+
+# Country monitors (US/UK/Egypt): a story needs at least this much local weight (see collector/outlets.py), e.g.
+# one home outlet, or two regional outlets, or one regional plus several international ones.
+MONITOR_MIN_LOCAL = float(os.environ.get("MONITOR_MIN_LOCAL", "1.0"))
+# How much the overall story rank adds to a monitor ranking, next to the local weight (0 = local weight only; keep it small so it only breaks ties)
+MONITOR_RANK_BLEND = float(os.environ.get("MONITOR_RANK_BLEND", "0.05"))
