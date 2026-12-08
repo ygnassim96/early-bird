@@ -31,6 +31,13 @@ Fields:
 - summary: one neutral factual sentence of at most 30 words
 - hard_news: true if it reports a real-world event or decision, false for lifestyle, reviews, puzzles, adverts or evergreen explainers
 
+Topic rules:
+- Accidents, disasters, crashes, fires, floods, crime and court cases are hard news. File them under society (accidents, crime, courts, disasters), security (attacks, military, terrorism), health or environment, whichever fits. Never use "other" for an event that killed or injured people.
+- Use "other" only when no listed topic fits at all.
+- sports is for matches, results and transfers only. A government decision, ban or protest connected to sport is politics or society.
+- culture is arts, entertainment and celebrity news.
+- hard_news is false for a title that is only a place name, section name, market ticker code or "latest news bulletin" page, and for job adverts and investing-club commentary.
+
 Articles:
 {articles}
 """
@@ -185,8 +192,9 @@ def fetch_with_browser(url: str) -> str:
             return ""
 
 
-def fetch_text(url: str) -> str:
-    """Return the first part of the article text, or '' if we may not or cannot fetch it."""
+def fetch_text(url: str, limit: int = 0) -> str:
+    """Return the first part of the article text (`limit` characters, default TEXT_CHARS), or '' if we may not
+    or cannot fetch it. Paywalled outlets are never fetched."""
     import trafilatura
 
     dom = domain_of(url)
@@ -210,7 +218,7 @@ def fetch_text(url: str) -> str:
     if not html:
         return ""
     text = trafilatura.extract(html, include_comments=False, include_tables=False) or ""
-    return text[: config.TEXT_CHARS]
+    return text[: (limit or config.TEXT_CHARS)]
 
 
 def prepare(a, allow_decode: bool):

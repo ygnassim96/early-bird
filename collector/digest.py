@@ -6,7 +6,7 @@ import re
 
 import numpy as np
 
-from . import brief_files, config, gemini
+from . import brief_files, config, fulltext, gemini, grouping, verify
 from .collect import load_feeds
 from .util import iso, load_json, load_jsonl, parse_iso, save_json, utcnow
 
@@ -17,8 +17,9 @@ SUMMARY_PROMPT = """You are an intelligence analyst. The items below come from d
 Each item includes as much of the article's actual text as was available -- read it, don't just skim the headlines.
 Return one JSON object with these fields and nothing else:
 - headline: neutral factual headline, at most 14 words
-- summary: 3 to 5 sentences with the concrete facts (who, what, numbers, when, where). Draw on the article text, not just the headlines. Use only what is in the items below -- never invent a fact, figure or quote.
+- summary: 3 to 5 sentences with the concrete facts (who, what, numbers, when, where). Draw on the article text, not just the headlines. Use only what is in the items below -- never invent a fact, figure, name or quote. If outlets give different numbers, give each and say which outlet reported it. If something is reported by only one outlet, say so ("according to X").
 - key_facts: 3 to 6 short strings, each a single specific fact, figure, or named detail pulled from the article text that a summary this short would otherwise drop (an exact number, a direct quote, a date, a named official's statement). Skip this field (empty array) if the items don't have enough real text to support it.
+- fact_sources: for each key_fact, in the same order, the item numbers [1], [2]... it comes from, as an array of integers, e.g. [[1,3],[2]]. List every item that states it.
 - region: e.g. "United States", "Middle East", "Europe", "Asia-Pacific", "Africa", "Latin America", "Global"
 - topic: one of politics, international, business, technology, health, science, environment, security, society
 - coherent: true if all items are about the same event, false if they are mixed
@@ -73,25 +74,44 @@ def member_view(a):
     }
 
 
-def _item_text(m, chars=700):
-    """The best material we have for this article: real extracted text if we
-    have it (now common, post decoder/browser-fallback fixes), else fall back
-    to the short tag-time summary for articles that are genuinely paywalled
-    or otherwise textless."""
-    text = (m.get("text") or "").strip()
+def _item_text(m, chars=None):
+    """The best material we have for this article: fetched full text if we got it, else the stored
+    extract (cut at TEXT_CHARS), else the short tag-time summary for articles that are paywalled or
+    otherwise textless."""
+    chars = chars or config.SUMMARY_ITEM_CHARS
+    text = (m.get("full_text") or m.get("text") or "").strip()
     if text:
         return text[:chars]
     return m.get("ai_summary") or m.get("summary", "")
 
 
+_JUNK = re.compile(r"^(latest news|.*\bnews bulletin\b.*|[\w .&-]+ \+ [\w .&-]+ news|\d+[A-Za-z]*\.[A-Za-z]+)$", re.I)
+
+
+def is_junk_title(title) -> bool:
+    """Section pages, tickers and bulletin pages that arrive as 'articles' ("Italy", "Illinois", "247AJPY.JPx")."""
+    t = (title or "").strip()
+    return len(t.split()) < 2 or bool(_JUNK.match(t))
+
+
+def summary_items(members):
+    """What Gemini is shown for one cluster: [{n, outlet, title, text}]. Up to 8 articles, each with as much
+    real text as we have, within SUMMARY_TOTAL_CHARS overall."""
+    items, used = [], 0
+    for m in members[:8]:
+        text = _item_text(m)
+        room = config.SUMMARY_TOTAL_CHARS - used
+        if room <= 0:
+            break
+        text = text[:room]
+        used += len(text)
+        label = f"{m['outlet']}{' (' + m['note'] + ')' if m.get('note') else ''}"
+        items.append({"n": len(items) + 1, "outlet": m["outlet"], "label": label, "title": m["title"], "text": text})
+    return items
+
+
 def summarise(members):
-    # Fewer members than before (8 instead of 12), but each with real article
-    # text rather than one tag-time sentence -- more actual reporting reaches
-    # the model, not more items.
-    items = "\n\n".join(
-        f"[{m['outlet']}{' (' + m['note'] + ')' if m.get('note') else ''}] {m['title']}\n{_item_text(m)}"
-        for m in members[:8]
-    )
+    items = "\n\n".join(f"[{i['n']}] [{i['label']}] {i['title']}\n{i['text']}" for i in summary_items(members))
     return gemini.generate_json(SUMMARY_PROMPT.format(items=items))
 
 
@@ -164,7 +184,8 @@ def run(now=None, embedder=None, summariser=None):
 
     arts = [a for a in allarts
             if a.get("tagged") and a.get("hard_news", True)
-            and a.get("topic") not in config.EXCLUDE_TOPICS and when(a) >= cutoff]
+            and a.get("topic") not in config.EXCLUDE_TOPICS and not is_junk_title(a.get("title"))
+            and when(a) >= cutoff]
     print(f"{len(arts)} usable articles of {len(allarts)} stored")
     if not arts:
         print("nothing to digest")
@@ -172,20 +193,55 @@ def run(now=None, embedder=None, summariser=None):
 
     vectors = np.array(embedder([embed_text(a) for a in arts]))
     labels = cluster_vectors(vectors)
+    regroup = {}
+    if config.REGROUP:
+        try:
+            labels, regroup = grouping.refine(
+                arts, labels, hard=config.GROUP_MERGE_HARD, soft=config.GROUP_MERGE_SOFT,
+                max_size=config.GROUP_MAX_SIZE, eject_below=config.GROUP_EJECT_BELOW, rare_df=config.GROUP_RARE_DF)
+            print(f"regroup: {regroup}")
+        except Exception as e:     # the embedding clusters are still usable
+            print(f"regroup failed, keeping the raw clusters: {type(e).__name__}: {e}")
     clusters, singles = build_clusters(arts, labels, now)
 
+    top = clusters[: config.MAX_CLUSTERS]
+    ft = {}
+    try:
+        ft = fulltext.fetch_all([c["members"] for c in top[: config.SUMMARISE_TOP]])
+        print(f"full text: {ft}")
+    except Exception as e:
+        print(f"full text fetch failed, using stored text: {type(e).__name__}: {e}")
+
     out_clusters = []
+    dropped = []
     for rank, c in enumerate(clusters[: config.MAX_CLUSTERS]):
         members = c["members"]
         info = {"headline": members[0]["title"], "summary": members[0].get("ai_summary", ""),
                 "key_facts": [],
                 "region": members[0].get("geography", ""), "topic": members[0].get("topic", ""),
                 "coherent": True, "outlet_disagreement": ""}
+        check = None
         if rank < config.SUMMARISE_TOP:
+            for attempt in (1, 2):
+                try:
+                    got = summariser(members)
+                except Exception as e:  # keep going with the fallback text
+                    print(f"summary failed for cluster {rank}: {type(e).__name__}")
+                    break
+                info.update({k: v for k, v in got.items() if k in info or k == "fact_sources"})
+                # Gemini says the items are not all one story: drop the article that fits worst and ask once more.
+                if info.get("coherent") is False and attempt == 1 and len(members) >= 3:
+                    weak = grouping.weakest_member(members)
+                    if weak is not None:
+                        dropped.append(members.pop(weak))
+                        info["coherent"] = True
+                        continue
+                break
             try:
-                info.update({k: v for k, v in summariser(members).items() if k in info})
-            except Exception as e:  # keep going with the fallback text
-                print(f"summary failed for cluster {rank}: {type(e).__name__}")
+                check = verify.check(info, summary_items(members))
+            except Exception as e:
+                print(f"verification failed for cluster {rank}: {type(e).__name__}")
+        info.pop("fact_sources", None)
         entities = []
         for m in members:
             for e in m.get("entities", []):
@@ -198,9 +254,13 @@ def run(now=None, embedder=None, summariser=None):
             "outlets": sorted({m["outlet"] for m in members}),
             "first_published": iso(min(times)), "last_published": iso(max(times)),
             "entities": entities[:8],
+            "single_outlet": len({m["outlet"] for m in members}) == 1,
+            "verification": check,
             "articles": [member_view(m) for m in members[:8]],
         })
 
+    if dropped:
+        singles = sorted(singles + dropped, key=lambda a: score_cluster([a], now), reverse=True)
     radar = [member_view(a) | {"urgency": a.get("urgency"), "topic": a.get("topic")} for a in singles[: config.RADAR_ITEMS]]
 
     feeds = load_feeds()
@@ -211,7 +271,7 @@ def run(now=None, embedder=None, summariser=None):
         "stats": {
             "articles_stored": len(allarts), "articles_considered": len(arts),
             "outlets": len({a["outlet"] for a in arts}), "clusters_total": len(clusters),
-            "single_source_items": len(singles),
+            "single_source_items": len(singles), "regroup": regroup, "full_text": ft,
             "feeds_total": len(feeds), "feeds_ok": sum(1 for h in health if h["status"] == "ok"),
             "feeds_failing": sum(1 for h in health if h["status"] == "failing"),
         },
