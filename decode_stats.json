@@ -1,0 +1,18 @@
+{
+ "at": "2026-12-12T16:02:53+00:00",
+ "tried": 193,
+ "decoded": 169,
+ "failed": 24,
+ "errors": [
+  "Failed to fetch data attributes from Google News.",
+  "Failed to fetch data attributes from Google News.",
+  "Failed to fetch data attributes from Google News.",
+  "Failed to fetch data attributes from Google News.",
+  "Failed to fetch data attributes from Google News."
+ ],
+ "browser": {
+  "tried": 53,
+  "ok": 6,
+  "failed": 47
+ }
+}
